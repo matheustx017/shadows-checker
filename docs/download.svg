@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="334" height="46" viewBox="0 0 334 46" role="img" aria-labelledby="title">
+  <title id="title">Download the latest Shadows Checker .exe for Windows x64</title>
+  <defs>
+    <linearGradient id="background" x2="1" y2="1">
+      <stop stop-color="#7852ef"/>
+      <stop offset="1" stop-color="#5a38c3"/>
+    </linearGradient>
+  </defs>
+  <rect width="334" height="46" rx="9" fill="url(#background)"/>
+  <path d="M24 13v13m-6-6 6 6 6-6m-15 7v4a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-4"
+        fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M206 11v24" stroke="#fff" stroke-opacity=".35"/>
+  <path d="M222 16h6.5v6.5H222zm8 0h6.5v6.5H230zm-8 8h6.5v6.5H222zm8 0h6.5v6.5H230z" fill="#fff"/>
+  <g fill="#fff" font-family="Segoe UI, Arial, sans-serif">
+    <text x="45" y="28.5" font-size="15" font-weight="700">Download latest .exe</text>
+    <text x="244" y="28" font-size="13" font-weight="600">Windows x64</text>
+  </g>
+</svg>

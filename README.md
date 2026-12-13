@@ -1,5 +1,7 @@
 # Shadows Checker
 
+[![Download the latest Shadows Checker .exe for Windows x64](docs/download.svg)](https://github.com/matheustx017/shadows-checker/releases/latest/download/ShadowsChecker.exe)
+
 [![Windows build and tests](https://github.com/matheustx017/shadows-checker/actions/workflows/windows.yml/badge.svg)](https://github.com/matheustx017/shadows-checker/actions/workflows/windows.yml)
 [![License MIT](https://img.shields.io/badge/license-MIT-8664ed)](LICENSE)
 

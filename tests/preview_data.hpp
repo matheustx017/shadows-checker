@@ -1,0 +1,50 @@
+#pragma once
+
+#include "checks.hpp"
+
+namespace shadows::preview {
+// Fictional snapshot shared by the still and motion renderers.
+inline const Results rows{
+    {Group::Device, "Trusted Platform Module (TPM)", State::On, "TPM 2.0", "Windows detects a security processor. The readiness check reports its provisioning status.", "TPM Base Services"},
+    {Group::Device, "Secure Boot", State::On, "On", "Windows reports Secure Boot is active. Windows completed the 2023 certificate update.", "Windows Secure Boot state"},
+    {Group::Device, "TPM readiness", State::On, "Ready", "Windows reports that the TPM is provisioned and ready for use.", "Win32_Tpm.IsReady"},
+    {Group::Device, "Firmware mode", State::Info, "UEFI", "Windows started in UEFI mode.", "GetFirmwareType"},
+    {Group::Device, "BitLocker protection", State::Unknown, "Unknown", "Windows denied access to this information. The system volume provider may require administrator access.", "Win32_EncryptableVolume"},
+    {Group::Device, "Hardware security capabilities", State::Info, "Reported", "Windows lists hypervisor support, Secure Boot, DMA protection, NX as available for VBS. These features may be inactive.", "Win32_DeviceGuard"},
+    {Group::Core, "Virtualization-based security", State::On, "Running", "Virtualization-based security (VBS) is running.", "Win32_DeviceGuard"},
+    {Group::Core, "Memory integrity", State::Off, "Off", "Windows reports no active hypervisor-protected code integrity (HVCI).", "Win32_DeviceGuard"},
+    {Group::Core, "Kernel-mode stack protection", State::Unknown, "Unknown", "Windows did not report this property.", "Win32_DeviceGuard"},
+    {Group::Core, "Local Security Authority protection", State::Info, "Set to on", "The LSA setting requests a protected process. Windows applies changes at startup.", "LSA configuration"},
+    {Group::Core, "Microsoft vulnerable driver blocklist", State::Info, "Set to on", "This is the saved blocklist setting. Memory integrity or Smart App Control can also enforce blocking.", "Code integrity configuration"},
+    {Group::Core, "Kernel-mode anti-cheat", State::Info, "2 listed", "Windows lists Riot Vanguard and FACEIT Anti-Cheat as installed.", "Windows app registrations"},
+    {Group::Antivirus, "Antivirus health", State::On, "Healthy", "Windows Security Center reports good health across registered providers.", "Windows Security Center"},
+    {Group::Antivirus, "Real-time protection", State::On, "On", "Microsoft Defender scans files and programs as they are used when this is on.", "Defender status"},
+    {Group::Antivirus, "Current threats", State::Info, "None listed", "Defender lists no active threats. This check does not run a malware scan.", "Defender status"},
+    {Group::Antivirus, "Security intelligence", State::On, "Current", "Defender signature status. Last antivirus update was today.", "Defender status"},
+    {Group::Antivirus, "Last quick scan", State::Info, "1 day ago", "Age of the last quick scan reported by Microsoft Defender.", "Defender status"},
+    {Group::Antivirus, "Dev Drive protection", State::On, "On", "Performance mode is set for trusted Dev Drives. It requires real-time protection. Individual volumes were not checked.", "Defender preferences"},
+    {Group::Antivirus, "Cloud-delivered protection", State::Off, "Off", "Defender cloud protection is turned off in preferences.", "Defender preferences"},
+    {Group::Antivirus, "Automatic sample submission", State::Info, "Ask first", "Defender is set to ask for consent before sending samples.", "Defender preferences"},
+    {Group::Antivirus, "Tamper protection", State::On, "On", "When on, Microsoft Defender restricts changes to important protection settings.", "Defender status"},
+    {Group::Antivirus, "Controlled folder access", State::Off, "Off", "Defender's optional ransomware protection for selected folders is off.", "Defender preferences"},
+    {Group::Firewall, "Firewall health", State::On, "Healthy", "Windows Security Center reports good health across registered providers.", "Windows Security Center"},
+    {Group::Firewall, "Domain network", State::On, "On", "Local Windows Firewall setting. Group Policy can override this value.", "Windows Firewall"},
+    {Group::Firewall, "Private network", State::On, "On", "Local Windows Firewall setting. Group Policy can override this value.", "Windows Firewall"},
+    {Group::Firewall, "Public network (active)", State::On, "On", "Local Windows Firewall setting. Group Policy can override this value.", "Windows Firewall"},
+    {Group::Apps, "Potentially unwanted app blocking", State::On, "On", "Defender is set to block potentially unwanted apps. Edge downloads are managed separately.", "Defender preferences"},
+    {Group::Apps, "Run Steam as administrator", State::Info, "Off", "Steam is not set to request administrator access by default.", "Windows compatibility settings", R"(C:\Program Files (x86)\Steam\steam.exe)"},
+    {Group::Apps, "Smart App Control", State::Info, "Evaluation", "Windows is evaluating app compatibility before deciding whether to enforce protection.", "Code Integrity policy"},
+    {Group::Apps, "Check apps and files", State::On, "On", "SmartScreen setting for warnings about downloaded apps and files.", "File Explorer policy"},
+    {Group::Apps, "SmartScreen for Microsoft Edge", State::On, "On", "Configured protection against unsafe sites and downloads. Browser profiles may differ.", "Edge device policy"},
+    {Group::Apps, "Phishing protection", State::Unknown, "Unknown", "Windows restricted access to this setting.", "Web Threat Defense policy"},
+    {Group::Apps, "Unwanted downloads in Edge", State::On, "On", "Configured blocking of potentially unwanted downloads. Requires Edge SmartScreen.", "Edge device policy"},
+    {Group::Apps, "SmartScreen for Store apps", State::On, "On", "This user's setting for checking web content used by Microsoft Store apps.", "AppHost user preference"},
+    {Group::Exploit, "Control flow guard (CFG)", State::On, "Default (on)", "Windows default. Checks indirect calls against valid destinations.", "Get-ProcessMitigation -System"},
+    {Group::Exploit, "Data Execution Prevention (DEP)", State::On, "On", "Explicit system setting. Prevents code from running in data-only memory.", "Get-ProcessMitigation -System"},
+    {Group::Exploit, "Mandatory ASLR", State::Info, "Default (off)", "Windows default. Forces image relocation even for apps that did not opt in.", "Get-ProcessMitigation -System"},
+    {Group::Exploit, "Bottom-up ASLR", State::On, "Default (on)", "Windows default. Randomizes where Windows allocates memory.", "Get-ProcessMitigation -System"},
+    {Group::Exploit, "High-entropy ASLR", State::On, "Default (on)", "Windows default. Increases address variation for 64-bit apps using bottom-up ASLR.", "Get-ProcessMitigation -System"},
+    {Group::Exploit, "Validate exception chains (SEHOP)", State::On, "Default (on)", "Windows default. Checks exception handler chains in 32-bit apps.", "Get-ProcessMitigation -System"},
+    {Group::Exploit, "Validate heap integrity", State::On, "Default (on)", "Windows default. Stops an app if Windows detects heap corruption.", "Get-ProcessMitigation -System"},
+};
+} // namespace shadows::preview

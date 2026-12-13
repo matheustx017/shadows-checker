@@ -1,5 +1,6 @@
 // Render the dashboard on software D3D11 without opening a window or running a scan.
 #include "ui.hpp"
+#include "preview_data.hpp"
 #include "imgui_impl_dx11.h"
 
 #include <d3d11.h>
@@ -13,47 +14,7 @@ using namespace shadows;
 using Microsoft::WRL::ComPtr;
 
 namespace {
-const Results rows{
-    {Group::Device, "Trusted Platform Module (TPM)", State::On, "TPM 2.0", "Windows reports a TPM 2.0 security processor. TPM readiness is checked separately.", "TPM Base Services"},
-    {Group::Device, "Secure Boot", State::On, "On", "Windows started with Secure Boot enabled.", "Windows Secure Boot state"},
-    {Group::Device, "TPM readiness", State::On, "Ready", "Windows reports that the TPM is provisioned and ready for use.", "Win32_Tpm.IsReady"},
-    {Group::Device, "Firmware mode", State::Info, "UEFI", "Windows started in UEFI mode.", "GetFirmwareType"},
-    {Group::Device, "BitLocker protection", State::Unknown, "Unknown", "Windows restricted access to the system drive status.", "Win32_EncryptableVolume"},
-    {Group::Device, "Hardware security capabilities", State::Info, "Reported", "Windows reports hardware support for VBS.", "Win32_DeviceGuard"},
-    {Group::Core, "Virtualization-based security", State::On, "Running", "VBS is running.", "Device Guard"},
-    {Group::Core, "Memory integrity", State::Off, "Off", "Memory integrity is currently off.", "Device Guard"},
-    {Group::Core, "Kernel-mode stack protection", State::Unsupported, "Unsupported", "This hardware does not support stack protection.", "Device Guard"},
-    {Group::Core, "Local Security Authority protection", State::Info, "Set to on", "Windows applies changes at startup.", "LSA configuration"},
-    {Group::Core, "Microsoft vulnerable driver blocklist", State::Info, "Set to on", "Windows has saved this setting.", "Code integrity configuration"},
-    {Group::Antivirus, "Antivirus health", State::On, "Healthy", "Windows reports good provider health.", "Windows Security Center"},
-    {Group::Antivirus, "Real-time protection", State::On, "On", "Microsoft Defender checks files in real time.", "Defender status"},
-    {Group::Antivirus, "Current threats", State::Info, "None listed", "Defender lists no active threats.", "Defender status"},
-    {Group::Antivirus, "Security intelligence", State::On, "Current", "Defender reports a current signature set.", "Defender status"},
-    {Group::Antivirus, "Last quick scan", State::Info, "1 day ago", "Age of the last quick scan.", "Defender status"},
-    {Group::Antivirus, "Dev Drive protection", State::On, "On", "Performance mode is set for trusted Dev Drives.", "Defender preferences"},
-    {Group::Antivirus, "Cloud-delivered protection", State::Off, "Off", "Cloud protection is configured off.", "Defender preferences"},
-    {Group::Antivirus, "Automatic sample submission", State::Info, "Ask first", "Defender is set to ask for consent.", "Defender preferences"},
-    {Group::Antivirus, "Tamper protection", State::On, "On", "Defender restricts changes to important settings.", "Defender status"},
-    {Group::Antivirus, "Controlled folder access", State::Off, "Off", "Controlled folder access is off.", "Defender preferences"},
-    {Group::Firewall, "Firewall health", State::On, "Healthy", "Windows reports good provider health.", "Windows Security Center"},
-    {Group::Firewall, "Domain network", State::On, "On", "The domain profile is protected.", "Windows Firewall"},
-    {Group::Firewall, "Private network", State::On, "On", "The private profile is protected.", "Windows Firewall"},
-    {Group::Firewall, "Public network (active)", State::On, "On", "The public profile is protected.", "Windows Firewall"},
-    {Group::Apps, "Potentially unwanted app blocking", State::On, "On", "Defender is set to block unwanted apps.", "Defender preferences"},
-    {Group::Apps, "Smart App Control", State::Info, "Evaluation", "Windows is evaluating app compatibility.", "Code Integrity policy"},
-    {Group::Apps, "Check apps and files", State::On, "On", "SmartScreen checks downloaded files.", "File Explorer policy"},
-    {Group::Apps, "SmartScreen for Microsoft Edge", State::On, "On", "Edge protection is configured on.", "Edge device policy"},
-    {Group::Apps, "Phishing protection", State::Unknown, "Unknown", "Windows restricted access to this setting.", "Web Threat Defense policy"},
-    {Group::Apps, "Unwanted downloads in Edge", State::On, "On", "Edge download blocking is configured on.", "Edge device policy"},
-    {Group::Apps, "SmartScreen for Store apps", State::On, "On", "Store web content checking is enabled.", "AppHost user preference"},
-    {Group::Exploit, "Control flow guard (CFG)", State::On, "Default (on)", "Windows default. Checks indirect calls against valid destinations.", "Get-ProcessMitigation -System"},
-    {Group::Exploit, "Data Execution Prevention (DEP)", State::On, "On", "Explicit system setting. Prevents code from running in data-only memory.", "Get-ProcessMitigation -System"},
-    {Group::Exploit, "Mandatory ASLR", State::Info, "Default (off)", "Windows default.", "Get-ProcessMitigation -System"},
-    {Group::Exploit, "Bottom-up ASLR", State::On, "Default (on)", "Windows default.", "Get-ProcessMitigation -System"},
-    {Group::Exploit, "High-entropy ASLR", State::On, "Default (on)", "Windows default.", "Get-ProcessMitigation -System"},
-    {Group::Exploit, "Validate exception chains (SEHOP)", State::On, "Default (on)", "Windows default.", "Get-ProcessMitigation -System"},
-    {Group::Exploit, "Validate heap integrity", State::On, "Default (on)", "Windows default.", "Get-ProcessMitigation -System"},
-};
+using shadows::preview::rows;
 
 bool saveBmp(const wchar_t* path, ID3D11Device* device, ID3D11DeviceContext* context, ID3D11Texture2D* frame) {
     D3D11_TEXTURE2D_DESC desc{};
@@ -90,8 +51,8 @@ bool saveBmp(const wchar_t* path, ID3D11Device* device, ID3D11DeviceContext* con
 } // namespace
 
 int wmain(int argc, wchar_t** argv) {
-    if (argc < 5 || argc > 7) {
-        std::fputs("Usage: test_preview file.bmp width height scale [category 0-6 or runtimes] [expand 0-1]\n", stderr);
+    if (argc < 5 || argc > 9) {
+        std::fputs("Usage: test_preview file.bmp width height scale [category 0-6 or runtimes] [0|1|confirm|steam|current|older|unknown|files|languages|themes] [language tag] [dark|light]\n", stderr);
         return 2;
     }
     const auto width = std::wcstoul(argv[2], nullptr, 10);
@@ -99,6 +60,8 @@ int wmain(int argc, wchar_t** argv) {
     const float scale = std::wcstof(argv[4], nullptr);
     const auto category = argc > 5 ? std::wcstoul(argv[5], nullptr, 10) : 0;
     const bool runtimes = argc > 5 && std::wcscmp(argv[5],L"runtimes")==0;
+    const bool light = argc > 8 && std::wcscmp(argv[8],L"light")==0;
+    if (argc > 8 && !light && std::wcscmp(argv[8],L"dark")!=0) return 2;
 #ifdef SHADOWS_CHECKS_ONLY
     if (runtimes) return 2;
 #endif
@@ -127,16 +90,53 @@ int wmain(int argc, wchar_t** argv) {
     io.DisplaySize = ImVec2(static_cast<float>(width), static_cast<float>(height));
     io.DeltaTime = 1.0f / 30.0f;
     Dashboard dashboard;
+    if (argc>=8) dashboard.language = languageFor(argv[7]);
+    dashboard.theme = light ? Theme::Light : Theme::Dark;
     dashboard.init("Windows 11   /   Build 26100");
-    if (runtimes)
-        dashboard.runtimes = RuntimeVersions{"14.52.37029.0", "Not detected"};
-    else if (category) dashboard.filter.group = static_cast<Group>(category - 1);
-    if (argc == 7 && argv[6][0] == L'1')
+    if (runtimes) {
+        dashboard.runtimes = RuntimeVersions{offlineRuntimeVersion, missingRuntime};
+        dashboard.runtimes->windowsDirectX = DirectXVersion{12,0};
+        auto& dx = dashboard.runtimes->directX;
+        dx.x64.fill(FileStatus::Present);
+        dx.x86.fill(FileStatus::Present);
+        dx.x86.back() = FileStatus::Missing;
+        if (argc>=7 && std::wcscmp(argv[6],L"current")==0) {
+            dashboard.runtimes->x86 = offlineRuntimeVersion;
+            dx.x86.fill(FileStatus::Present);
+            dashboard.releaseState = ReleaseState::Online;
+        } else if (argc>=7 && std::wcscmp(argv[6],L"older")==0) {
+            dashboard.runtimes->x64 = "14.51.36247.0";
+            dashboard.runtimes->x86 = offlineRuntimeVersion;
+            dx.x64.fill(FileStatus::Missing);
+        } else if (argc>=7 && std::wcscmp(argv[6],L"unknown")==0) {
+            dashboard.runtimes->x64 = "Unavailable";
+            dashboard.runtimes->windowsDirectX = DirectXVersion{};
+            dx.x64.fill(FileStatus::Unknown);
+            dashboard.releaseState = ReleaseState::Failed;
+        }
+    } else if (category) dashboard.filter.group = static_cast<Group>(category - 1);
+    if (argc >= 7 && std::wcscmp(argv[6],L"confirm")==0)
+        dashboard.pending = dashboard.filter.group == Group::Apps ? Action::SteamAdmin : Action::Cloud;
+    if (argc >= 7 && std::wcscmp(argv[6],L"steam")==0)
+        dashboard.expanded = steamAdminTitle;
+    if (argc >= 7 && argv[6][0] == L'1')
         for (const auto& row : rows)
             if (dashboard.filter.inGroup(row)) { dashboard.expanded = row.title; break; }
     if (!ImGui_ImplDX11_Init(device.Get(), context.Get())) return 5;
     // Let row and navigation animations settle before capturing the frame.
     for (int i = 0; i < 12; ++i) {
+        const bool themes = argc>=7 && std::wcscmp(argv[6],L"themes")==0;
+        if (themes || (argc>=7 && std::wcscmp(argv[6],L"languages")==0)) {
+            const float offset = themes ? titleControlsWidth-themeWidth/2 : 3*controlWidth+languageWidth/2;
+            if (i==2) io.AddMousePosEvent(width-offset*scale,21*scale);
+            if (i==3 || i==4) io.AddMouseButtonEvent(0,i==3);
+        }
+        if (runtimes && argc>=7 && std::wcscmp(argv[6],L"files")==0) {
+            // Select the file counts in the DirectX row.
+            const float h = height/scale;
+            if (i==2) io.AddMousePosEvent(width*.5f, (h<660 ? 457.f : h<720 ? 487.f : 592.f)*scale);
+            if (i==3 || i==4) io.AddMouseButtonEvent(0,i==3);
+        }
         ImGui_ImplDX11_NewFrame();
         ImGui::NewFrame();
         dashboard.draw(rows, false, "20:14:03", scale, nullptr);

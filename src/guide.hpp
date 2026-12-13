@@ -15,13 +15,13 @@ inline std::string_view guidance(std::string_view title) {
     };
     static constexpr Entry entries[] = {
         {"Trusted Platform Module (TPM)",
-         "A TPM helps protect the keys that Windows uses to secure your files and sign-in."},
+         "TPM settings are in your PC's firmware. Have your BitLocker recovery key before making changes."},
         {"Secure Boot",
-         "Secure Boot checks that your PC trusts the software it loads before Windows starts."},
+         "Manage Secure Boot in UEFI. Have your BitLocker recovery key before changing firmware settings."},
         {"TPM readiness",
-         "In Device security, open Security processor details to review the health of your TPM."},
+         "Open Security processor for TPM health. Enabling a TPM may require your PC's firmware settings."},
         {"Firmware mode",
-         "UEFI supports Secure Boot, so check the Secure Boot row to see whether it was active at startup."},
+         "Recovery settings can lead to UEFI on supported PCs. Opening this page does not restart Windows."},
         {"BitLocker protection",
          "Drive encryption helps keep your files private if someone removes the drive or steals your PC."},
         {"Hardware security capabilities",
@@ -37,6 +37,8 @@ inline std::string_view guidance(std::string_view title) {
          "This helps keep untrusted software out of the Windows service that handles your sign-in."},
         {"Microsoft vulnerable driver blocklist",
          "The list helps Windows stop drivers with known security flaws from loading on your PC."},
+        {"Kernel-mode anti-cheat",
+         "Games can bundle anti-cheat software without a separate app entry. App listings cannot tell you whether a driver is running."},
 
         {"Antivirus health",
          "In Windows Security, open Manage providers to see which antivirus is protecting your PC."},
@@ -68,6 +70,8 @@ inline std::string_view guidance(std::string_view title) {
         {"Public network",
          "This profile helps limit connections from unfamiliar devices on shared networks such as airport Wi-Fi."},
 
+        {"Run Steam as administrator",
+         "To change this setting manually, open steam.exe Properties and select Compatibility."},
         {"Smart App Control",
          "In evaluation mode, Windows checks how this feature would affect your apps without blocking them."},
         {"Check apps and files",

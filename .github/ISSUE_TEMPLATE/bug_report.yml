@@ -10,7 +10,7 @@ body:
     attributes:
       label: Windows version and app version
       description: Include the Windows build and Shadows Checker release or commit if known.
-      placeholder: Windows 11, build 26100, Shadows Checker 1.0.0
+      placeholder: Windows 11, build 26100, Shadows Checker 1.1.0
   - type: textarea
     id: reproduction
     attributes:

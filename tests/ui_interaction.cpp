@@ -157,9 +157,15 @@ void exercise() {
 #else
     require(view.runtimes && view.refresh && !view.browserUrl, "Runtime navigation must only request local versions");
     s.dashboard.runtimes = RuntimeVersions{"14.50.12345.0", "Not detected"};
+    s.dashboard.runtimes->windowsDirectX = DirectXVersion{12,0};
+    auto& directX = s.dashboard.runtimes->directX;
+    directX.x64.fill(FileStatus::Present);
+    directX.x86.fill(FileStatus::Missing);
+    constexpr std::string_view webInstaller =
+        "https://download.microsoft.com/download/1/7/1/1718ccc4-6315-4d8e-9543-8e28a4e18c4c/dxwebsetup.exe";
     const auto link = [&](float x, float y, std::string_view url) {
         s.click(x,y);
-        require(view.browserUrl && view.browserUrl == url && !view.refresh, "Incorrect Visual C++ link");
+        require(view.browserUrl && view.browserUrl == url && !view.refresh, "Incorrect runtime link");
         s.frame();
         require(!view.browserUrl, "Link was requested more than once");
     };
@@ -167,6 +173,18 @@ void exercise() {
     link(532,287,"https://github.com/abbodi1406/vcredist/releases/latest");
     link(983,448,"https://aka.ms/vc14/vc_redist.x64.exe");
     link(983,520,"https://aka.ms/vc14/vc_redist.x86.exe");
+    s.click(343,602); // View legacy files
+    s.frame(3);
+    require(ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopup) && !view.browserUrl && !view.refresh,
+            "DirectX details should open locally");
+    s.io.AddKeyEvent(ImGuiKey_Escape,true);
+    s.frame();
+    s.io.AddKeyEvent(ImGuiKey_Escape,false);
+    s.frame();
+    require(!ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopup), "Could not dismiss DirectX details");
+    link(983,592,webInstaller);
+    directX.x86.fill(FileStatus::Present);
+    link(983,592,webInstaller);
     s.click(980,376);
     require(view.refresh && view.runtimes && !view.browserUrl, "Version refresh requested a download");
     s.frame();
@@ -175,6 +193,21 @@ void exercise() {
     require(view.refresh && view.runtimes && !view.browserUrl, "F5 should refresh local versions");
     s.io.AddKeyEvent(ImGuiKey_F5,false);
     s.frame();
+    require(view.releaseState==ReleaseState::Offline && view.runtimeTarget==offlineRuntimeVersion,
+            "Navigation and local refresh must stay offline");
+    s.click(1000,80);
+    require(view.releaseState==ReleaseState::Checking && view.refresh && !view.browserUrl,
+            "Online comparison should refresh local versions without opening the browser");
+    s.click(1000,80);
+    require(view.releaseState==ReleaseState::Checking && !view.refresh, "Started a second lookup");
+    s.dashboard.setRuntimeRelease("14.53.1.0");
+    s.frame();
+    require(view.releaseState==ReleaseState::Online && view.runtimeTarget=="14.53.1.0", "Online target ignored");
+    s.click(1000,80);
+    s.dashboard.setRuntimeRelease(std::nullopt);
+    s.frame();
+    require(view.releaseState==ReleaseState::Failed && view.runtimeTarget=="14.53.1.0" && !view.browserUrl,
+            "Failed lookup lost the last known version");
     s.click(90,110);
     require(!view.runtimes && !filter.group && !view.refresh, "Could not leave runtime page");
     s.scale = 1.5f;
@@ -183,6 +216,9 @@ void exercise() {
     s.click(37,410);
     require(view.runtimes && !view.browserUrl, "Runtime shortcut missing in compact layout");
     link(195,220,"https://github.com/abbodi1406/vcredist/releases/latest/download/VisualCppRedist_AIO_x86_x64.exe");
+    s.dashboard.runtimes = RuntimeVersions{"Unavailable", "Unavailable"};
+    s.dashboard.runtimes->windowsDirectX = DirectXVersion{};
+    link(635,457,webInstaller);
 #endif
 }
 } // namespace

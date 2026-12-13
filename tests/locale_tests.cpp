@@ -1,0 +1,193 @@
+#include "actions.hpp"
+#include "guide.hpp"
+#include "locale.hpp"
+#include "pages.hpp"
+#include "preview_data.hpp"
+#ifndef SHADOWS_CHECKS_ONLY
+#include "runtimes.hpp"
+#endif
+
+#include <cstdio>
+#include <stdexcept>
+#include <unordered_set>
+
+namespace {
+using namespace shadows;
+using View = std::string_view;
+
+void require(bool ok, View reason, View key = {}) {
+    if (!ok) throw std::runtime_error(std::string(reason) + " " + std::string(key));
+}
+
+// English templates capture fields in order. Translations may reorder them.
+std::string slots(View text) {
+    std::string result;
+    for (size_t i = 0; i < text.size(); ++i) {
+        require(text[i] != '}', "Unexpected closing brace in", text);
+        if (text[i] != '{') continue;
+        require(i + 2 < text.size() && text[i+1] >= '0' && text[i+1] <= '3' && text[i+2] == '}',
+                "Invalid placeholder in", text);
+        result += text[i+1];
+        i += 2;
+    }
+    return result;
+}
+
+void testCatalog() {
+    std::unordered_set<View> keys;
+    for (const auto& phrase : catalog()) {
+        const View key = phrase.front();
+        require(keys.insert(key).second, "Duplicate key", key);
+        const auto expected = slots(key);
+        require(View("0123").starts_with(expected), "Unexpected English placeholder order in", key);
+        for (size_t i = 0; i < phrase.size(); ++i) {
+            const View text = phrase[i];
+            require(text.find_first_not_of(" \r\n\t") != View::npos && !wide(text).empty(),
+                    "Empty or invalid UTF-8 translation of", key);
+            auto fields = slots(text);
+            std::ranges::sort(fields);
+            require(fields == expected, "Placeholder mismatch in", key);
+            require(translate(static_cast<Language>(i),key) == text, "Incorrect lookup for", key);
+        }
+    }
+    const auto covered = [&](View key) { require(keys.contains(key), "Missing catalog key", key); };
+    for (auto name : groupNames) covered(name);
+    for (auto name : statusNames) covered(name);
+    for (const Check& row : preview::rows) {
+        View title = row.title;
+        constexpr View active = " (active)";
+        if (title.ends_with(active)) title.remove_suffix(active.size());
+        covered(title);
+        covered(guidance(row.title));
+        for (size_t i=1; i<std::size(locales); ++i) {
+            auto detail = translate(static_cast<Language>(i),row.detail);
+            require(!detail.empty() && detail!=row.detail && detail.find('{')==View::npos,
+                    "Untranslated detail for",row.title);
+        }
+        if (!row.source.starts_with("Win32_") && row.source!="GetFirmwareType" &&
+            row.source!="Get-ProcessMitigation -System") covered(row.source);
+        if (row.value == "2 listed") covered("{0} listed");
+        else if (row.value != "TPM 2.0" && row.value != "UEFI") covered(row.value);
+    }
+    for (int i = 1; i <= static_cast<int>(Page::InstalledApps); ++i)
+        covered(destination(static_cast<Page>(i)).label);
+    for (int i = 1; i <= static_cast<int>(Action::SteamAdmin); ++i) {
+        const auto* action = spec(static_cast<Action>(i));
+        require(action != nullptr, "Missing action");
+        covered(action->title);
+        covered(action->button);
+        covered(action->description);
+    }
+    for (auto key : {"Steam is set to request administrator access for this account.",
+                     "Steam is set to request administrator access for all users.",
+                     "No local Steam installation was found.", "Steam has conflicting launch settings.",
+                     "Windows could not verify the Steam installation or its compatibility settings.",
+                     "Fully exit and reopen Steam for this change to take effect.",
+                     "Saved. Exit and reopen Steam to apply the change.", "Windows could not save the Steam setting."})
+        covered(key);
+    for (auto key : {"Language", "Theme", "Dark", "Light", "Use system setting",
+                     "Search checks", "Run checks", "Confirm action on this PC", "Cancel",
+                     "Windows could not read this setting ({0}).", "Reading TPM readiness requires local administrator access.",
+                     "Windows reports Secure Boot is active.", "Windows completed the 2023 certificate update.",
+                     "Turning on {0}…", "{0} is set to On.", "{0} firewall is on.", "{0} (active)"})
+        covered(key);
+#ifndef SHADOWS_CHECKS_ONLY
+    for (auto key : {"VC++ & DirectX", "Download latest", "Download DirectX", "Check AIO online", "View legacy files",
+                     "Check Visual C++ versions, the Windows DirectX version and legacy files (F5)",
+                     "DxDiag reports the DirectX version built into Windows. The file counts and download cover optional legacy libraries.",
+                     "AIO target  {0}   ·   {1}", "Latest GitHub release", "{0}/{1} found"})
+        covered(key);
+    constexpr RuntimeStatus states[]{RuntimeStatus::MeetsTarget, RuntimeStatus::Older,
+                                     RuntimeStatus::Missing, RuntimeStatus::Unknown};
+    for (auto x64 : states)
+        for (auto x86 : states) covered(RuntimeCheck{x64,x86}.recommendation());
+#endif
+}
+
+void testDynamicText(Language lang) {
+    const auto tr = [&](View key) { return translate(lang,key); };
+    const auto join = [&](const std::string& a, const std::string& b) {
+        return a + (lang == Language::Chinese ? "" : " ") + b;
+    };
+    require(tr("Windows 11   /   Build 26100") == "Windows 11   /   " + tr("Build") + " 26100", "Build number");
+    for (auto raw : {"TPM 2.0", "UEFI", "Win32_DeviceGuard", "14.52.37029.0", "XInput1_3.dll", ""})
+        require(tr(raw) == raw, "Technical identifier changed", raw);
+    require(tr("Windows could not read this setting (0x80041003). Reading TPM readiness requires local administrator access.") ==
+            join(formatLabel(lang,"Windows could not read this setting ({0}).",{"0x80041003"}),
+                 tr("Reading TPM readiness requires local administrator access.")), "WMI failure with guidance");
+    require(tr("Windows reports Secure Boot is active. Windows completed the 2023 certificate update.") ==
+            join(tr("Windows reports Secure Boot is active."),tr("Windows completed the 2023 certificate update.")),
+            "Firmware status");
+    const auto features = tr("Secure Boot") + (lang == Language::Chinese ? "、" : ", ") + "NX";
+    require(tr("Windows lists Secure Boot, NX as available for VBS. These features may be inactive.") ==
+            formatLabel(lang,"Windows lists {0} as available for VBS. These features may be inactive.",{features}),
+            "VBS feature list");
+    require(tr("Public network (active)") == formatLabel(lang,"{0} (active)",{tr("Public network")}), "Network name");
+    require(tr("Defender signature status. Last antivirus update was 12 days ago.") ==
+            join(tr("Defender signature status."),formatLabel(lang,"Last antivirus update was {0}.",
+                 {formatLabel(lang,"{0} days ago",{"12"})})), "Update age");
+    require(tr("Service enabled. Malicious site alerts on, password reuse alerts off, unsafe storage alerts unknown, automatic data collection on.") ==
+            formatLabel(lang,"Service enabled. Malicious site alerts {0}, password reuse alerts {1}, unsafe storage alerts {2}, automatic data collection {3}.",
+                        {tr("on"),tr("off"),tr("unknown"),tr("on")}), "Phishing protection options");
+    require(tr("Windows lists BattlEye as installed. Some app entries could not be read.") ==
+            join(formatLabel(lang,"Windows lists {0} as installed.",{"BattlEye"}),tr("Some app entries could not be read.")),
+            "Partial app list");
+#ifndef SHADOWS_CHECKS_ONLY
+    require(tr("AIO target  14.52.37029.0   ·   Latest GitHub release") ==
+            formatLabel(lang,"AIO target  {0}   ·   {1}",{"14.52.37029.0",tr("Latest GitHub release")}),
+            "AIO version and source");
+    require(tr("3/6 found") == formatLabel(lang,"{0}/{1} found",{"3","6"}), "DirectX file count");
+#endif
+
+    // Exercise the status state machine with synthetic inputs only. No command is run.
+    ActionStatus action;
+    require(action.begin(Action::Public,{{Group::Firewall,"Public network (active)",State::Off,"Off",{}, {}}}),
+            "Expected public profile action");
+    require(tr(action.message) == formatLabel(lang,"Turning on {0}…",{tr("Public network")}), "Action in progress");
+    action.returned(0);
+    action.verify({{Group::Firewall,"Public network",State::On,"On",{}, {}}});
+    require(tr(action.message) == formatLabel(lang,"{0} firewall is on.",{tr("Public network")}), "Action result");
+}
+
+void testLanguagesAndSearch() {
+    constexpr const char* queries[]{"sEcUrE", "安全启动", "सुरक्षित", "ARRANQUE", "التمهيد",
+                                    "DÉMARRAGE", "নিরাপদ", "INICIALIZAÇÃO", "BOOT AMAN", "محفوظ"};
+    static_assert(std::size(queries) == std::size(locales));
+    const Check row{Group::Device,"Secure Boot",State::Off,"Off",
+                    "Windows reports Secure Boot is off for this boot session.","Windows Secure Boot state"};
+    for (size_t i = 0; i < std::size(locales); ++i) {
+        const auto lang = static_cast<Language>(i);
+        const auto& locale = locales[i];
+        require(languageFor(locale.tag) == lang && !wide(locale.name).empty(), "Language mapping", locale.name);
+        testDynamicText(lang);
+        Filter filter{Group::Device,1};
+        std::snprintf(filter.query,sizeof filter.query,"%s",queries[i]);
+        require(matches(filter,row,lang), "Localized title search", locale.name);
+        filter.status = 0;
+        require(!matches(filter,row,lang), "Search ignored status", locale.name);
+        filter.group = Group::Apps;
+        filter.status = 1;
+        require(!matches(filter,row,lang), "Search ignored category", locale.name);
+        require(matches({{},-1,"secure BOOT"},row,lang), "English search fallback", locale.name);
+    }
+    require(matches({{},-1,"À VÉRIFIER"},row,Language::French), "Localized status search");
+    require(languageFor(L"PT_pt") == Language::Portuguese && languageFor(L"es-MX") == Language::Spanish &&
+            languageFor(L"zh-Hans-CN") == Language::Chinese, "Regional language matching");
+    for (auto tag : {L"",L"unknown",L"de-DE",L"arabic"})
+        require(languageFor(tag) == Language::English, "Unknown language fallback");
+    require(wide("\xC0\xAF").empty() && wide("\xE2\x82").empty(), "Invalid UTF-8 accepted");
+    require(wide("Français हिन्दी العربية বাংলা") == L"Français हिन्दी العربية বাংলা", "Unicode conversion");
+}
+} // namespace
+
+int main() {
+    try {
+        testCatalog();
+        testLanguagesAndSearch();
+        std::puts("Locale tests passed.");
+        return 0;
+    } catch (const std::exception& error) {
+        std::fprintf(stderr, "Locale test failed: %s\n",error.what());
+        return 1;
+    }
+}

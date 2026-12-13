@@ -5,7 +5,7 @@
 [![Windows build and tests](https://github.com/matheustx017/shadows-checker/actions/workflows/windows.yml/badge.svg)](https://github.com/matheustx017/shadows-checker/actions/workflows/windows.yml)
 [![License MIT](https://img.shields.io/badge/license-MIT-8664ed)](LICENSE)
 
-See whether Windows detects your TPM, whether Secure Boot was active at startup, and what Windows reports about 37 other security settings. Shadows Checker is a native, read-only desktop app for **Windows 10 and 11 on x64**.
+Check 40 security readings and Steam’s administrator setting on **Windows 10 and 11 on x64**. Shadows Checker can also turn on supported protections and start Microsoft Defender maintenance. Opening the app or refreshing the dashboard only reads local information.
 
 ![The Shadows Checker overview with a TPM result expanded, a status summary and six categories](docs/dashboard.png)
 
@@ -14,6 +14,12 @@ See whether Windows detects your TPM, whether Secure Boot was active at startup,
 ## Try it
 
 Open `ShadowsChecker.exe` to check this PC. Select a row to see what Windows reported, why it matters and where the reading came from. Use **Ctrl+F** to search the selected category and **F5** to run the checks again. The **Windows Security** shortcut opens the built-in app.
+
+Open **Theme** in the title bar to choose **Dark** (the default), **Light**, or **Use system setting**. The last option follows the Windows app theme as it changes. Your choice applies immediately and is remembered on this PC.
+
+Use the globe next to **Theme** to switch languages. The app starts in your Windows display language when supported and falls back to English. It remembers your selection on this PC. **Ctrl+F** accepts translated names and the original English names.
+
+The interface supports English, Simplified Chinese, Hindi, Spanish, Standard Arabic, French, Bengali, Brazilian Portuguese, Indonesian and Urdu. Translations are built into the executable and use Windows fonts.
 
 Select a status total to filter the list. Select it again to clear that filter.
 
@@ -26,20 +32,69 @@ Select a status total to filter the list. Select it again to clear that filter.
 
 The counts summarize the readings. They do not measure how secure a PC is. A saved policy can differ from what is running, especially on managed devices.
 
+## Manage protections
+
+Select **Review** to find settings that need attention. A **Turn on** button appears beside eligible settings that Windows explicitly reports as off. Expand a protection row to open the corresponding Windows page. Checks refresh when you return.
+
+| Where | Available actions |
+| --- | --- |
+| Antivirus | Turn on real-time protection, cloud-delivered protection or controlled folder access. Start a **Quick scan** or **Update** security intelligence. |
+| Firewall | Turn on the domain, private or public profile individually. |
+| App & browser | Turn on Defender blocking for potentially unwanted apps. |
+| Exploit protection | Turn on CFG, DEP, bottom-up ASLR, high-entropy ASLR, SEHOP or heap integrity checks. Changes apply system-wide and can affect compatibility. You may need to restart apps. |
+
+Review the effect in the dialog. Press **Esc** to cancel or confirm that one action. Windows may request administrator approval for Windows PowerShell. The checker verifies the result and refreshes the dashboard. A missing module, a changed setting or a device policy can prevent a change. The app leaves audit modes and organization policies in place and has no controls to turn protections off.
+
+**TPM and Secure Boot** have separate links to device information and **Recovery settings**. The checker never edits firmware, clears your TPM or restarts your PC. Keep your BitLocker recovery key available before making firmware changes. See Microsoft's [TPM instructions](https://support.microsoft.com/en-us/windows/security/devicesecurity/enable-tpm-2-0-on-your-pc) and [Secure Boot guidance by manufacturer](https://support.microsoft.com/en-us/windows/security/secure-boot-enablement-guide).
+
+## Run Steam as administrator
+
+Open **App & browser → Run Steam as administrator** or search for **Steam**. The **Info** row shows the saved [Windows compatibility setting](https://learn.microsoft.com/en-us/windows/compatibility/pca-scenarios-for-windows-8) for `steam.exe`. **On** can apply to your account or all users. The check ignores shortcut options and the privileges of a running Steam session.
+
+When the setting is **Off**, select **Turn on**, check the file path and confirm. The checker preserves other compatibility settings, saves the change for your account only and checks it again. Fully exit Steam and reopen it to apply the change. Windows may ask for administrator approval when Steam starts. Games launched through Steam may also receive administrator privileges.
+
+**Not detected** means the checker couldn’t find a local Steam installation. **Unknown** means it couldn’t verify the setting or found conflicting options. Neither offers a change. To undo a change, open `steam.exe` **Properties → Compatibility** and clear **Run this program as an administrator**.
+
 ## Coverage
 
 | Category | Checks | Examples |
 | --- | ---: | --- |
 | Device security | 6 | TPM version and readiness, Secure Boot, firmware, BitLocker, hardware capabilities |
-| Core isolation | 5 | Virtualization-based security, memory integrity, kernel stack protection, LSA, driver blocklist |
+| Core isolation | 6 | Virtualization-based security, memory integrity, kernel stack protection, LSA, driver blocklist, kernel-mode anti-cheat |
 | Antivirus | 10 | Provider health, real-time protection, current threat indicator, last quick scan, cloud and tamper settings |
 | Firewall | 4 | Provider health and the domain, private and public profiles, including active markers |
-| App & browser | 7 | Smart App Control, SmartScreen, phishing warnings and unwanted apps or downloads |
+| App & browser | 8 | Smart App Control, SmartScreen, phishing warnings, unwanted apps or downloads and Steam’s administrator setting |
 | Exploit protection | 7 | CFG, DEP, three ASLR settings, SEHOP and heap integrity |
 
-## Visual C++ runtimes
+### Kernel-mode anti-cheat
 
-The **Visual C++** page shows the locally registered v14 runtime versions for 32-bit and 64-bit apps. Select **Refresh versions** after an installation. These two readings are separate from the 39 security checks.
+Under **Core isolation**, expand **Kernel-mode anti-cheat** to see which of these products Windows lists for this PC or the current user. The checker recognizes Riot Vanguard, FACEIT Anti-Cheat, Easy Anti-Cheat, BattlEye and EA Javelin Anticheat. Select **Installed apps** to review the entries in Windows Settings.
+
+The check reads [registered app names](https://learn.microsoft.com/en-us/windows/win32/msi/uninstall-registry-key). **None listed** means no supported name matched. Games can bundle anti-cheat software without a separate listing, and an entry does not confirm that a kernel driver is running. If Windows restricts access, the checker shows **Partial list** with any matches or **Unknown** if it found none.
+
+## Visual C++ and DirectX
+
+Open **VC++ & DirectX** to check local runtimes for x64 and x86 separately. These results stay separate from the security checks. After installing a runtime, select **Refresh checks** or press **F5**.
+
+![Sample results in light mode showing an up-to-date x64 Visual C++ runtime, a missing x86 runtime and the DirectX file counts](docs/runtimes.png)
+
+### DirectX
+
+The DirectX row shows the version installed with Windows, such as **DirectX 12**. It comes from the **System** tab of the [DirectX Diagnostic Tool (DxDiag)](https://support.microsoft.com/en-us/windows/hardware/display-graphics/which-version-of-directx-is-on-your-pc). **Unavailable** means DxDiag could not report a version. This reading is independent of the feature levels your graphics card supports.
+
+**View legacy files** shows which of six [optional DirectX libraries](https://learn.microsoft.com/en-us/gaming/gdk/docs/features/common/packaging/packaging-framework-packages#directx-runtime) the checker found in the Windows system folders. **Can’t verify** means a file or folder could not be checked. This checks file presence only. Games may include their own copies or need other libraries.
+
+If a game needs these files, select **Download DirectX** to get [Microsoft’s DirectX End-User Runtime Web Installer](https://www.microsoft.com/en-us/download/details.aspx?id=35) in your browser. It adds optional libraries for older games and leaves the DirectX version built into Windows unchanged.
+
+### Visual C++
+
+Shadows Checker compares the [versions registered in Windows](https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files#install-the-redistributable-packages) with the v14 runtime in VisualCppRedist AIO.
+
+- **Meets target** means you have the reference version or a newer one. You can skip that v14 download.
+- **Older than AIO** means the bundle has a newer version. **Missing** means Windows has no installation registered. Choose x64 for 64-bit apps or x86 for 32-bit apps that require v14.
+- **Can’t verify** means the installation data is unavailable or incomplete. Older runtime families are outside this check.
+
+The offline reference is **14.52.37029.0** from [AIO v0.107.0](https://github.com/abbodi1406/vcredist/releases/tag/v0.107.0). **Check AIO online** requests [the latest AIO release notes](https://github.com/abbodi1406/vcredist/releases/latest) from GitHub without sending installed versions or downloading an installer. If the lookup fails, the page labels the last known reference. Microsoft’s standalone downloads can differ from the bundle.
 
 Downloads open in your browser only when you select a link. Shadows Checker does not run installers. The x86 and x64 links go to [Microsoft's redistributables](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist). The separate [VisualCppRedist AIO bundle from abbodi1406](https://github.com/abbodi1406/vcredist) is a third-party package that can replace or remove installed versions. Review the publisher and release notes before installing.
 
@@ -58,14 +113,15 @@ ctest --test-dir build -C Release --output-on-failure
 
 The repository includes the required [Dear ImGui v1.92.9b](https://github.com/ocornut/imgui/tree/f1cc2ae15e53a861a874c3034aae6798fde194ab) sources and Win32 and DirectX 11 backends. After cloning, the build requires no dependency downloads. To collect the executable and both license files, run `cmake --install build --config Release --prefix build/package`.
 
-To omit the Visual C++ page, add `-DSHADOWS_CHECKS_ONLY=ON` to the CMake configure command.
+To omit the Visual C++ and DirectX page, add `-DSHADOWS_CHECKS_ONLY=ON` to the CMake configure command.
 
 ## Privacy and limitations
 
-- The app reads local Windows APIs, WMI, settings and policy values. It keeps results in memory and has no telemetry, upload or automatic configuration changes.
+- The app reads local Windows APIs, WMI, settings and policy values. Results stay in memory. The checker sends no telemetry. Enabling cloud protection allows Defender to share threat information with Microsoft. The confirmation shows the existing sample submission preference, which may allow automatic uploads.
 - The exploit protection checks run a fixed, local `Get-ProcessMitigation -System` query in Windows PowerShell. If the module is missing or blocked, the readings are unavailable.
 - The app starts without requesting elevation. Some providers restrict access. For example, [TPM readiness](https://learn.microsoft.com/en-us/windows/win32/secprov/win32-tpm-isready) requires local administrator privileges. TPM detection is a separate check.
-- Defender status and scan history come from Windows. Shadows Checker does not run a malware scan. Edge readings use policy and saved Windows preferences. The app does not inspect browser profiles.
+- **Run checks** only reads Defender status and scan history. **Quick scan** asks Defender to scan the PC and may quarantine threats. **Update** can use your network connection. Edge readings use policy and saved Windows preferences. The app does not inspect browser profiles.
+- Theme and language choices are saved as the `Theme` and `Language` values under `HKEY_CURRENT_USER\Software\ShadowsChecker`. The app does not change your Windows theme or send text to an online translation service.
 - The first desktop build was tested on Windows 11. Windows 10 compatibility reports are especially welcome.
 
 ## Help improve it

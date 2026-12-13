@@ -1,5 +1,11 @@
 #include "scan.hpp"
+#include "control_host.hpp"
 #include "ui.hpp"
+#ifndef SHADOWS_CHECKS_ONLY
+#include "runtime_release.hpp"
+#include <chrono>
+#include <future>
+#endif
 #include "imgui_impl_dx11.h"
 #include "imgui_impl_win32.h"
 
@@ -98,8 +104,44 @@ struct Application {
     Graphics graphics;
     shadows::Dashboard dashboard;
     shadows::Scan scan;
+    shadows::ControlHost controls;
+#ifndef SHADOWS_CHECKS_ONLY
+    std::future<std::optional<std::string>> release;
+    std::future<shadows::DirectXVersion> directX;
+
+    void pollDirectXVersion() {
+        auto& runtimes = dashboard.runtimes;
+        if (!runtimes || runtimes->windowsDirectX) return;
+        try {
+            if (!directX.valid())
+                directX = std::async(std::launch::async, shadows::readDirectXVersion);
+            if (directX.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+                runtimes->windowsDirectX = directX.get();
+        } catch (const std::exception&) {
+            runtimes->windowsDirectX = shadows::DirectXVersion{};
+        }
+    }
+
+    void pollRuntimeRelease() {
+        if (dashboard.releaseState != shadows::ReleaseState::Checking) return;
+        try {
+            if (!release.valid())
+                release = std::async(std::launch::async, shadows::fetchRuntimeRelease);
+            if (release.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+                dashboard.setRuntimeRelease(release.get());
+        } catch (const std::exception&) {
+            dashboard.setRuntimeRelease(std::nullopt);
+        }
+    }
+#endif
     float scale = 1;
     bool resizing = false, sizeChanged = false, occluded = false, failed = false, drawing = false;
+
+    void applyWindowTheme(HWND hwnd) {
+        const BOOL dark = dashboard.effectiveTheme()==shadows::Theme::Dark;
+        constexpr DWORD immersiveDarkMode = 20; // Ignored on older builds.
+        DwmSetWindowAttribute(hwnd, immersiveDarkMode, &dark, sizeof(dark));
+    }
 
     bool recover(HWND hwnd) {
         graphics.reset();
@@ -115,7 +157,7 @@ struct Application {
     }
 
     void draw(HWND hwnd) {
-        scan.poll();
+        controls.poll(dashboard,scan);
         if (failed || IsIconic(hwnd)) return;
         if (sizeChanged) {
             sizeChanged = false;
@@ -130,15 +172,25 @@ struct Application {
         ImGui_ImplDX11_NewFrame();
         ImGui_ImplWin32_NewFrame();
         ImGui::NewFrame();
+        const auto previousLanguage = dashboard.language;
+        const auto previousTheme = dashboard.theme;
         dashboard.draw(scan.results(), scan.running(), scan.timestamp().c_str(), scale, hwnd);
+        if (dashboard.language!=previousLanguage) shadows::saveLanguage(dashboard.language);
+        if (dashboard.theme!=previousTheme) {
+            shadows::saveTheme(dashboard.theme);
+            applyWindowTheme(hwnd);
+        }
+        controls.dispatch(hwnd,dashboard,scan);
 #ifdef SHADOWS_CHECKS_ONLY
         if (dashboard.refresh) scan.start();
 #else
+        pollRuntimeRelease();
         if (dashboard.refresh) {
             dashboard.refresh = false;
             if (dashboard.runtimes) dashboard.runtimes = shadows::readRuntimeVersions();
             else scan.start();
         }
+        pollDirectXVersion();
         if (dashboard.browserUrl) {
             const auto result = ShellExecuteA(hwnd, "open", dashboard.browserUrl, nullptr, nullptr, SW_SHOWNORMAL);
             dashboard.failedUrl = reinterpret_cast<INT_PTR>(result) <= 32 ? dashboard.browserUrl : nullptr;
@@ -146,9 +198,9 @@ struct Application {
 #endif
         ImGui::Render();
 
-        constexpr float clear[]{0.05f, 0.05f, 0.08f, 1};
+        const auto& clear = ImGui::GetStyle().Colors[ImGuiCol_WindowBg];
         graphics.context->OMSetRenderTargets(1, graphics.target.GetAddressOf(), nullptr);
-        graphics.context->ClearRenderTargetView(graphics.target.Get(), clear);
+        graphics.context->ClearRenderTargetView(graphics.target.Get(), &clear.x);
         ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
         const HRESULT result = graphics.chain->Present(1, 0);
         occluded = result == DXGI_STATUS_OCCLUDED;
@@ -163,6 +215,10 @@ struct Application {
         const bool platformReady = ImGui_ImplWin32_Init(hwnd);
         failed = !platformReady || !graphics.create(hwnd);
         if (!failed) {
+            dashboard.language = shadows::preferredLanguage();
+            dashboard.theme = shadows::preferredTheme();
+            dashboard.windowsTheme = shadows::systemTheme();
+            applyWindowTheme(hwnd);
             dashboard.init();
             scan.start();
             frame(hwnd);
@@ -208,7 +264,7 @@ LRESULT hitTest(HWND hwnd, LPARAM position, float scale) {
     }
     if (point.y < std::lround(shadows::titleHeight * scale)) {
         const float button = shadows::controlWidth * scale;
-        if (right > std::lround(3 * button)) return HTCAPTION;
+        if (right > std::lround(shadows::titleControlsWidth * scale)) return HTCAPTION;
         // Windows 11 uses this hit test to display the native snap flyout.
         if (right > std::lround(button) && right <= std::lround(2 * button)) return HTMAXBUTTON;
     }
@@ -233,6 +289,13 @@ LRESULT CALLBACK handleMessage(HWND hwnd, UINT message, WPARAM w, LPARAM l) {
         return 0;
     case WM_NCHITTEST:
         return hitTest(hwnd, l, app->scale);
+    case WM_SETTINGCHANGE:
+    case WM_THEMECHANGED: {
+        const auto previous = app->dashboard.effectiveTheme();
+        app->dashboard.windowsTheme = shadows::systemTheme();
+        if (previous!=app->dashboard.effectiveTheme()) app->applyWindowTheme(hwnd);
+        break;
+    }
     case WM_NCLBUTTONDOWN:
     case WM_NCLBUTTONDBLCLK:
         // Let the ImGui button handle the click. The backend captures the
@@ -257,6 +320,7 @@ LRESULT CALLBACK handleMessage(HWND hwnd, UINT message, WPARAM w, LPARAM l) {
         return 0;
     }
     case WM_ACTIVATE: {
+        app->controls.activate(LOWORD(w)!=WA_INACTIVE);
         const MARGINS shadow{1, 1, 1, 1};
         DwmExtendFrameIntoClientArea(hwnd, &shadow);
         break;
@@ -306,9 +370,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
             screen.work.left + (screen.width() - width) / 2, screen.work.top + (screen.height() - height) / 2,
             width, height, nullptr, nullptr, instance, &app);
         if (hwnd) {
-            const BOOL dark = TRUE;
-            constexpr DWORD immersiveDarkMode = 20; // Ignored on older builds.
-            DwmSetWindowAttribute(hwnd, immersiveDarkMode, &dark, sizeof(dark));
             constexpr DWORD cornerPreference = 33, rounded = 2;
             DwmSetWindowAttribute(hwnd, cornerPreference, &rounded, sizeof(rounded));
             result = app.run(hwnd, show);
@@ -317,6 +378,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
     }
     if (SUCCEEDED(apartment)) CoUninitialize();
     if (result && show != SW_HIDE)
-        MessageBoxW(nullptr, L"Could not initialize the window or Direct3D 11 graphics.", title, MB_ICONERROR);
+        MessageBoxW(nullptr, shadows::wide(shadows::translate(shadows::preferredLanguage(),
+            "Could not initialize the window or Direct3D 11 graphics.")).c_str(), title, MB_ICONERROR);
     return result;
 }

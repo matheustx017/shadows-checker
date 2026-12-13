@@ -1,4 +1,5 @@
 #include "model.hpp"
+#include "anti_cheat.hpp"
 #include "guide.hpp"
 #include "runtimes.hpp"
 #include "scan.hpp"
@@ -62,6 +63,47 @@ void testModel() {
     require(selected.counts(rows) == std::array{1, 0, 1, 1}, "Summary must count the full selected category");
 }
 
+void testAntiCheatInventory() {
+    AntiCheatInventory apps;
+    for (auto name : {L"", L"  ", L"FACEIT", L"FACEIT Client", L"Riot Client",
+                      L"Call of Duty Vanguard", L"Riot Vanguard Helper", L"BattlEye FAQ",
+                      L"FACEIT AC 1.0 Tutorial", L"Riot Vanguard Helper 2.0"})
+        apps.observe(name);
+    const auto none = apps.result(true);
+    require(none.group == Group::Core && none.title == "Kernel-mode anti-cheat" &&
+            none.state == State::Info && none.value == "None listed", "Unrelated app reported");
+    require(apps.result(false).state == State::Unknown, "Unreadable app list reported as empty");
+
+    apps.observe(L"Riot Vanguard");
+    apps.observe(L" RIOT vanguard ");
+    const auto one = apps.result(true);
+    require(one.state == State::Info && one.value == "1 listed" && contains(one.detail, "Riot Vanguard"),
+            "Duplicate app registrations must count once");
+    const auto partial = apps.result(false);
+    require(partial.value == "Partial list" && contains(partial.detail, "Riot Vanguard"),
+            "Partial readings must retain matches and indicate missing data");
+
+    apps.observe(L"FACEIT anti-cheat");
+    const auto two = apps.result(true);
+    require(two.value == "2 listed" && Filter{Group::Core, 2, "FACEIT"}.matches(two) &&
+            Filter{Group::Core, 2, "vanguard"}.matches(two), "Product name search or alias failed");
+
+    AntiCheatInventory versioned;
+    versioned.observe(L"Faceit AC version 1.2.3");
+    versioned.observe(L"Riot Vanguard v2.0");
+    require(versioned.result(true).detail == two.detail, "Versioned app names changed the result");
+
+    apps.observe(L"Easy Anti-Cheat (Epic Online Services)");
+    apps.observe(L"Easy Anti-Cheat");
+    apps.observe(L"BattlEye Service");
+    apps.observe(L"EA AntiCheat");
+    apps.observe(L"EA Javelin Anticheat");
+    const auto all = apps.result(true);
+    require(all.value == "5 listed" && contains(all.detail, "Easy Anti-Cheat") &&
+            contains(all.detail, "BattlEye") && contains(all.detail, "EA Javelin Anticheat"),
+            "Missing or duplicate product in app inventory");
+}
+
 void testLocalProviders() {
     require(SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED)), "COM initialization failed");
     struct Cleanup { ~Cleanup() { CoUninitialize(); } } cleanup;
@@ -85,7 +127,7 @@ void testLocalProviders() {
     }
     require(!scan.timestamp().empty(), "No scan timestamp");
     const Results& rows = scan.results();
-    require(rows.size() >= 39, "Incomplete provider coverage");
+    require(rows.size() >= 41, "Incomplete provider coverage");
     require(std::ranges::is_sorted(rows, {}, &Check::group), "Unsorted groups");
     for (const auto& row : rows) {
         require(!row.title.empty() && !row.value.empty() && !row.detail.empty() && !row.source.empty(),
@@ -104,10 +146,12 @@ void testLocalProviders() {
     };
     require(has(Group::Device, "TPM") && has(Group::Device, "Secure Boot"), "Missing device checks");
     require(has(Group::Core, "Memory integrity"), "Missing core isolation check");
+    require(has(Group::Core, "Kernel-mode anti-cheat"), "Missing anti-cheat inventory");
     require(has(Group::Antivirus, "Real-time protection"), "Missing antivirus check");
     require(has(Group::Firewall, "Domain") && has(Group::Firewall, "Private") && has(Group::Firewall, "Public"),
             "Missing firewall profile");
     require(has(Group::Apps, "Smart App Control") && has(Group::Apps, "unwanted app"), "Missing app checks");
+    require(has(Group::Apps, "Run Steam as administrator"), "Missing Steam preference");
     require(has(Group::Exploit, "CFG") && has(Group::Exploit, "ASLR"), "Missing exploit protection checks");
 
     // The first snapshot must stay readable until all refresh jobs are ready.
@@ -128,8 +172,10 @@ void testLocalProviders() {
 
 int main(int argc, char** argv) {
     try {
-        if (argc == 1) testModel();
-        else if (argc == 2 && std::string_view(argv[1]) == "--local") testLocalProviders();
+        if (argc == 1) {
+            testModel();
+            testAntiCheatInventory();
+        } else if (argc == 2 && std::string_view(argv[1]) == "--local") testLocalProviders();
         else throw std::runtime_error("Usage: checker_tests [--local]");
         std::puts("Checks passed.");
         return 0;

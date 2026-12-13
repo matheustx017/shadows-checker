@@ -1,4 +1,5 @@
 #include "checks.hpp"
+#include "steam.hpp"
 
 #include <windows.h>
 
@@ -219,6 +220,7 @@ void addMitigations(Results& checks, unsigned build) {
 Results appChecks() {
     Results checks;
     const auto build = windowsBuild();
+    checks.push_back(steamAdminCheck());
     checks.push_back(smartAppControl(build));
     checks.push_back(appsAndFiles());
     const auto edge = edgeSetting(L"SmartScreenEnabled");

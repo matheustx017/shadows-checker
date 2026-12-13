@@ -17,6 +17,8 @@ struct Check {
     std::string value;
     std::string detail;
     std::string source;
+    // Optional local target shown at confirmation and matched again before writing.
+    std::string executable{};
 };
 using Results = std::vector<Check>;
 

@@ -1,4 +1,5 @@
 #include "checks.hpp"
+#include "anti_cheat.hpp"
 #include "system_library.hpp"
 #include "wmi.hpp"
 
@@ -198,6 +199,45 @@ Check blocklist() {
     return {core, title, State::Unknown, "Unknown",
             "No explicit blocklist setting was reported. Windows defaults and security policy may apply.", source};
 }
+
+// Use the same display names that installers register for Windows Apps & Features.
+// https://learn.microsoft.com/en-us/windows/win32/msi/uninstall-registry-key
+bool readAppNames(HKEY root, REGSAM view, AntiCheatInventory& inventory) {
+    constexpr auto path = L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall";
+    struct Key {
+        HKEY handle{};
+        ~Key() { if (handle) RegCloseKey(handle); }
+    } apps;
+    const auto status = RegOpenKeyExW(root, path, 0, KEY_ENUMERATE_SUB_KEYS | view, &apps.handle);
+    if (status == ERROR_FILE_NOT_FOUND) return root == HKEY_CURRENT_USER || view == KEY_WOW64_32KEY;
+    if (status != ERROR_SUCCESS) return false;
+
+    const DWORD flags = RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND |
+        (view == KEY_WOW64_32KEY ? RRF_SUBKEY_WOW6432KEY : RRF_SUBKEY_WOW6464KEY);
+    bool complete = true;
+    for (DWORD index = 0; ; ++index) {
+        wchar_t key[256];
+        DWORD length = std::size(key);
+        const auto entry = RegEnumKeyExW(apps.handle, index, key, &length, nullptr, nullptr, nullptr, nullptr);
+        if (entry == ERROR_NO_MORE_ITEMS) return complete;
+        if (entry != ERROR_SUCCESS) return false;
+
+        wchar_t name[512]{};
+        DWORD bytes = sizeof name;
+        const auto read = RegGetValueW(apps.handle, key, L"DisplayName", flags, nullptr, name, &bytes);
+        if (read == ERROR_SUCCESS) inventory.observe(name);
+        else if (read != ERROR_FILE_NOT_FOUND) complete = false;
+    }
+}
+
+Check antiCheatApps() {
+    AntiCheatInventory inventory;
+    // The per-user application list is shared between 32-bit and 64-bit apps.
+    const bool machine = readAppNames(HKEY_LOCAL_MACHINE, KEY_WOW64_64KEY, inventory);
+    const bool machine32 = readAppNames(HKEY_LOCAL_MACHINE, KEY_WOW64_32KEY, inventory);
+    const bool user = readAppNames(HKEY_CURRENT_USER, KEY_WOW64_64KEY, inventory);
+    return inventory.result(machine && machine32 && user);
+}
 } // namespace
 
 Results deviceChecks() {
@@ -210,6 +250,6 @@ Results deviceChecks() {
         L"SecurityServicesConfigured FROM Win32_DeviceGuard");
     return {tpm, secureBoot(type), tpmReady(tpm), firmware(type), bitLocker(), capabilities(guard),
             vbs(guard), isolationService(guard, false, build), isolationService(guard, true, build),
-            lsa(build), blocklist()};
+            lsa(build), blocklist(), antiCheatApps()};
 }
 } // namespace shadows

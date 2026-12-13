@@ -1,4 +1,5 @@
 #include "checks.hpp"
+#include "system_library.hpp"
 #include "wmi.hpp"
 
 #include <windows.h>
@@ -21,8 +22,12 @@ constexpr Group av = Group::Antivirus;
 
 Check health(Group group, const char* title, WSC_SECURITY_PROVIDER provider) {
     constexpr char source[] = "Windows Security Center";
+    const SystemLibrary center(L"wscapi.dll");
+    const auto getHealth = center.find<decltype(&WscGetSecurityProviderHealth)>("WscGetSecurityProviderHealth");
+    if (!getHealth)
+        return {group, title, State::Unknown, "Unknown", "Windows Security Center is unavailable on this system.", source};
     WSC_SECURITY_PROVIDER_HEALTH healthState{};
-    const HRESULT hr = WscGetSecurityProviderHealth(provider, &healthState);
+    const HRESULT hr = getHealth(provider, &healthState);
     // An unavailable service returns S_FALSE and fills the output with POOR.
     if (hr == S_OK) {
         switch (healthState) {

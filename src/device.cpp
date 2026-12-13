@@ -1,4 +1,5 @@
 #include "checks.hpp"
+#include "system_library.hpp"
 #include "wmi.hpp"
 
 #include <tbs.h>
@@ -23,8 +24,12 @@ std::optional<DWORD> setting(const wchar_t* key, const wchar_t* name) {
 Check tpmDevice() {
     constexpr auto title = "Trusted Platform Module (TPM)";
     constexpr auto source = "TPM Base Services";
+    const SystemLibrary services(L"tbs.dll");
+    const auto getInfo = services.find<decltype(&Tbsi_GetDeviceInfo)>("Tbsi_GetDeviceInfo");
+    if (!getInfo)
+        return {device, title, State::Unknown, "Unknown", "TPM Base Services is unavailable on this system.", source};
     TPM_DEVICE_INFO info{};
-    const TBS_RESULT result = Tbsi_GetDeviceInfo(sizeof info, &info);
+    const TBS_RESULT result = getInfo(sizeof info, &info);
     if (result == static_cast<TBS_RESULT>(TBS_E_TPM_NOT_FOUND))
         return {device, title, State::Off, "Not detected",
                 "Windows could not find a compatible TPM. It may be absent or disabled in firmware.", source};

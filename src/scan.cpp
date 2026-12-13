@@ -54,7 +54,7 @@ Results invoke(Provider run) {
 void Scan::start() {
     if (running()) return;
     completed_ = 0;
-    pending_.clear();
+    for (auto& rows : pending_) rows.clear();
     for (size_t i = 0; i < jobs_.size(); ++i) {
         try {
             jobs_[i] = std::async(std::launch::async, invoke, providers[i].run);
@@ -83,18 +83,20 @@ void Scan::poll() {
                 rows.push_back({group, groupNames[static_cast<int>(group)], State::Unknown, "Unknown",
                     "Windows could not complete these checks. Try running the checks again.", "Local provider"});
         }
-        std::ranges::move(rows, std::back_inserter(pending_));
+        pending_[i] = std::move(rows);
         ++completed_;
     }
     if (previous == completed_) return;
-    std::ranges::stable_sort(pending_, {}, &Check::group);
-    // Show the first readings as they arrive. On refresh replace the entire
-    // snapshot together so older readings never get mixed with new ones.
-    if (running()) {
-        if (timestamp_.empty()) results_ = pending_;
-        return;
+    // Refresh a previous snapshot atomically. Merge partial first-run results
+    // in provider order so rows in shared categories never shuffle on refresh.
+    if (running() && !timestamp_.empty()) return;
+    results_.clear();
+    for (auto& batch : pending_) {
+        if (running()) results_.insert(results_.end(), batch.begin(), batch.end());
+        else std::ranges::move(batch, std::back_inserter(results_));
     }
-    results_ = std::move(pending_);
+    std::ranges::stable_sort(results_, {}, &Check::group);
+    if (running()) return;
     SYSTEMTIME time{};
     GetLocalTime(&time);
     char stamp[32];

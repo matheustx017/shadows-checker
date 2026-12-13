@@ -21,7 +21,7 @@ private:
     std::array<std::future<Results>, 3> jobs_;
     size_t completed_ = jobs_.size();
     Results results_;
-    Results pending_;
+    std::array<Results, 3> pending_;
     std::string timestamp_;
 };
 } // namespace shadows

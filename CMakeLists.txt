@@ -18,11 +18,11 @@ target_link_libraries(imgui PUBLIC d3d11 dxgi d3dcompiler dwmapi)
 
 add_library(checker STATIC src/checks.hpp src/scan.cpp src/scan.hpp src/model.hpp
   src/runtimes.cpp src/runtimes.hpp
-  src/device.cpp src/apps.cpp src/protection.cpp src/wmi.cpp src/wmi.hpp)
+  src/device.cpp src/apps.cpp src/protection.cpp src/wmi.cpp src/wmi.hpp src/system_library.hpp)
 target_include_directories(checker PUBLIC src)
 target_compile_features(checker PUBLIC cxx_std_20)
 target_compile_options(checker PRIVATE /W4 /permissive-)
-target_link_libraries(checker PUBLIC advapi32 ole32 oleaut32 wbemuuid tbs wscapi)
+target_link_libraries(checker PUBLIC advapi32 ole32 oleaut32 wbemuuid)
 
 add_library(dashboard STATIC src/ui.cpp src/ui.hpp src/art.cpp src/art.hpp src/guide.hpp)
 target_link_libraries(dashboard PUBLIC imgui checker shell32)

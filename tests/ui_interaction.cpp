@@ -22,6 +22,7 @@ void require(bool value, const char* reason) {
 struct Session {
     ImGuiIO& io = ImGui::GetIO();
     Dashboard dashboard;
+    Results sample = rows;
     float scale = 1;
     bool running = false;
 
@@ -37,7 +38,7 @@ struct Session {
     void frame(int count = 1) {
         while (count-- > 0) {
             ImGui::NewFrame();
-            dashboard.draw(rows, running, "12:34:56", scale, nullptr);
+            dashboard.draw(sample, running, "12:34:56", scale, nullptr);
             ImGui::Render();
             require(ImGui::GetDrawData()->TotalVtxCount > 0, "Blank dashboard");
         }
@@ -120,6 +121,34 @@ void exercise() {
     require(view.expanded == rows[2].title, "DPI change lost expanded details");
     s.click(430,373);
     require(view.expanded.empty(), "Unable to collapse details after restoring DPI");
+
+    // Exercise wheel easing against a long list, then verify navigation resets
+    // the scroll target. Windows can be configured to ignore the wheel.
+    UINT lines = 3;
+    SystemParametersInfoW(SPI_GETWHEELSCROLLLINES,0,&lines,0);
+    if (lines) {
+        s.sample.clear();
+        for (int i=0; i<20; ++i) {
+            s.sample.push_back({Group::Device,"Test row "+std::to_string(i),State::Info,"Example",
+                                "Demo reading.","Test provider"});
+        }
+        s.click(90,110);
+        s.frame(16);
+        s.io.AddMousePosEvent(410,513);
+        s.frame(2);
+        s.io.AddMouseWheelEvent(0,-32);
+        s.frame(40);
+        s.click(430,712);
+        require(view.expanded == s.sample.back().title, "Wheel scrolling could not reach the last check");
+        s.frame(24);
+        s.click(90,110);
+        s.frame(24);
+        firstRow();
+        require(view.expanded == s.sample.front().title, "Navigation left stale scroll or row state");
+        s.sample = rows;
+        s.click(90,110);
+        s.frame(18);
+    }
 
     // Inspect outgoing actions here. Only the application dispatches them to Windows.
     s.click(92,625);

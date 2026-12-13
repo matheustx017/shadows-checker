@@ -2,6 +2,7 @@
 #include "guide.hpp"
 #include "runtimes.hpp"
 #include "scan.hpp"
+#include "system_library.hpp"
 
 #include <windows.h>
 #include <objbase.h>
@@ -23,6 +24,12 @@ void require(bool condition, const char* message) {
 }
 
 void testModel() {
+    const SystemLibrary absent(L"ShadowsChecker_NonexistentProvider.dll");
+    require(!absent.find<FARPROC>("Missing"), "Missing provider must return no function");
+    const SystemLibrary present(L"kernel32.dll");
+    require(!present.find<FARPROC>("Missing") &&
+            present.find<decltype(&GetCurrentProcessId)>("GetCurrentProcessId") != nullptr,
+            "Optional Windows API lookup failed");
     const Results rows{
         {Group::Device, "Secure Boot", State::On, "Enabled", "Boot policy", "Firmware"},
         {Group::Device, "TPM", State::Unknown, "Unknown", "No data", "TPM service"},
@@ -102,6 +109,20 @@ void testLocalProviders() {
             "Missing firewall profile");
     require(has(Group::Apps, "Smart App Control") && has(Group::Apps, "unwanted app"), "Missing app checks");
     require(has(Group::Exploit, "CFG") && has(Group::Exploit, "ASLR"), "Missing exploit protection checks");
+
+    // The first snapshot must stay readable until all refresh jobs are ready.
+    const auto original = rows;
+    auto samePosition = [](const Check& a, const Check& b) {
+        // A network can legitimately change its active marker during the test.
+        return a.group == b.group && (a.group == Group::Firewall || a.title == b.title);
+    };
+    scan.start();
+    while (scan.running()) {
+        require(std::ranges::equal(original, scan.results(), samePosition), "Partial refresh replaced visible rows");
+        scan.poll();
+        if (scan.running()) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    require(std::ranges::equal(original, scan.results(), samePosition), "Check order changed on refresh");
 }
 } // namespace
 

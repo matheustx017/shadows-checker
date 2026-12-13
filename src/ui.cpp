@@ -227,6 +227,9 @@ void Dashboard::navigation(float sidebar, float height, HWND window) {
     const float foot = height-(small ? 24.f : 36.f);
     c.glyph(Icon::Lock,left,foot,17,subtle);
     if (!rail) c.text(regular,14,58,foot,subtle,"Local  ·  Read only");
+    ui::SetCursorScreenPos(c.p(12,foot-16));
+    ui::Dummy(c.p(sidebar-24,32));
+    tip("Checks run on this PC and leave your security settings unchanged.");
 }
 
 void Dashboard::summary(const Results& checks, float x, float y, float w, float h, bool running) {
@@ -236,6 +239,14 @@ void Dashboard::summary(const Results& checks, float x, float y, float w, float 
     const auto emblem = filter.group ? static_cast<Icon>(1+static_cast<int>(*filter.group)) : Icon::Overview;
     const float phase = running ? static_cast<float>(ui::GetTime())*3.f : transition<1 ? transition*pi : 0;
     art::panel(c.p(x,y),c.p(w,h),c.s,reducedMotion ? 0 : phase,emblem);
+    // Indeterminate activity only. A provider completing doesn't imply a fixed percentage.
+    if (running && !reducedMotion) {
+        const float t = .5f-.5f*std::cos(phase);
+        const float span = w*.16f, left = x+16+t*(w-32-2*span);
+        const auto clear = alpha(accent,0);
+        c.dl->AddRectFilledMultiColor(c.p(left,y+h-2),c.p(left+span,y+h),clear,accent,accent,clear);
+        c.dl->AddRectFilledMultiColor(c.p(left+span,y+h-2),c.p(left+span*2,y+h),accent,clear,clear,accent);
+    }
     float start = x+h*1.47f;
     float span = (x+w-start-8)*.25f;
     const bool tight = span < 116;
@@ -543,7 +554,8 @@ void Dashboard::draw(const Results& checks, bool running, const char* stamp, flo
     const float width = io.DisplaySize.x/scale, height = io.DisplaySize.y/scale;
     const bool small = height<660, rail = width<900;
     const float side = rail ? 74.f : 220.f;
-    const float pad = rail ? 21.f : 32.f;
+    // Keep labels near their values when maximized on wide monitors.
+    const float pad = std::max(rail ? 21.f : 32.f, (width-side-1200.f)*.5f);
     const float x = side+pad, w = width-x-pad;
     ui::SetNextWindowSize(io.DisplaySize);
     ui::SetNextWindowPos({0,0});

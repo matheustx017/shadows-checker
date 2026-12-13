@@ -1,0 +1,34 @@
+name: Bug report
+description: Report an incorrect reading, a display problem, or a build failure.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report will be public. Remove personal details, device identifiers, paths, recovery keys, and unrelated security readings. You can describe the problem without attaching a screenshot or changing any settings.
+  - type: input
+    id: environment
+    attributes:
+      label: Windows version and app version
+      description: Include the Windows build and Shadows Checker release or commit if known.
+      placeholder: Windows 11, build 26100, Shadows Checker 1.0.0
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Where in the app or build process did you encounter the problem?
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: What happened?
+      description: For an incorrect reading, include the row name and the displayed status.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+      description: If you compared the result with Windows Security, which page did you use?
+    validations:
+      required: true

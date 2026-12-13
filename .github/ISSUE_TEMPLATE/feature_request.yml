@@ -1,0 +1,26 @@
+name: Feature request
+description: Suggest a read-only Windows check or an improvement to the dashboard.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This request will be public. Use examples with fictional data and remove personal or device details.
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do?
+      description: Tell us what is hard to find, understand, or use today.
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: What would help?
+      description: Describe how you would use the improvement and what you would expect to see.
+    validations:
+      required: true
+  - type: textarea
+    id: reference
+    attributes:
+      label: Windows reference
+      description: For a new check, share a Windows Security page name or a link to Microsoft documentation if available.

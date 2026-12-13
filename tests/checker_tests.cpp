@@ -1,0 +1,119 @@
+#include "model.hpp"
+#include "guide.hpp"
+#include "runtimes.hpp"
+#include "scan.hpp"
+
+#include <windows.h>
+#include <objbase.h>
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstdio>
+#include <stdexcept>
+#include <string_view>
+#include <thread>
+
+namespace {
+using namespace shadows;
+
+// Keep checks enabled in Release builds.
+void require(bool condition, const char* message) {
+    if (!condition) throw std::runtime_error(message);
+}
+
+void testModel() {
+    const Results rows{
+        {Group::Device, "Secure Boot", State::On, "Enabled", "Boot policy", "Firmware"},
+        {Group::Device, "TPM", State::Unknown, "Unknown", "No data", "TPM service"},
+        {Group::Device, "Boot mode", State::Info, "UEFI", "Boot mode", "Firmware"},
+        {Group::Core, "Memory integrity", State::Off, "Off", "Protection", "Device Guard"},
+        {Group::Core, "Stack protection", State::Unsupported, "Unsupported", "Older OS", "Windows"},
+    };
+    auto matches = [&](const Filter& filter) {
+        return std::ranges::count_if(rows, [&](const Check& row) { return filter.matches(row); });
+    };
+
+    require(contains("", "") && contains("Test", ""), "Empty query must match");
+    require(!contains("", "x") && !contains("TPM", "TPM 2.0"), "Longer query matched shorter text");
+    require(contains("Secure Boot", "bOoT"), "Case-insensitive suffix failed");
+    require(Filter{}.counts({}) == std::array{0, 0, 0, 0}, "Empty snapshot counts");
+    require(Filter{}.counts(rows) == std::array{1, 1, 1, 2}, "All-category counts");
+    require(matches({}) == 5, "Default filter");
+    require(matches({Group::Core}) == 2, "Category selection");
+    require(matches({Group::Apps}) == 0, "Empty category");
+    require(matches({{}, 3}) == 2, "Both unknown and unsupported must be unavailable");
+    require(matches({{}, -1, "secure b"}) == 1, "Title search");
+    require(matches({{}, -1, "ISOLATION"}) == 2, "Category search");
+    require(matches({{}, -1, "firmWare"}) == 2, "Source search");
+    require(matches({{}, -1, "uefi"}) == 1, "Value search");
+    require(matches({{}, -1, "No data"}) == 1, "Detail search");
+    require(matches({Group::Device, 0, "Boot"}) == 1, "Combined filter");
+    require(matches({Group::Core, 0, "Boot"}) == 0, "Category leak");
+    require(matches({Group::Device, 1, "Boot"}) == 0, "Status leak");
+    const Filter selected{Group::Device, 3, "TPM"};
+    require(selected.counts(rows) == std::array{1, 0, 1, 1}, "Summary must count the full selected category");
+}
+
+void testLocalProviders() {
+    require(SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED)), "COM initialization failed");
+    struct Cleanup { ~Cleanup() { CoUninitialize(); } } cleanup;
+    initializeSecurity();
+
+    const auto versions = readRuntimeVersions();
+    for (const auto& value : {versions.x64, versions.x86}) {
+        require(value == "Not detected" || value == "Unavailable" ||
+                (value.starts_with("14.") && std::ranges::count(value, '.') == 3 &&
+                 value.find_first_not_of("0123456789.") == std::string::npos),
+                "Invalid Visual C++ runtime version");
+    }
+
+    Scan scan;
+    require(!scan.running() && scan.results().empty(), "New scan must be idle");
+    scan.start();
+    require(scan.running() && scan.completed() == 0, "Scan did not start");
+    while (scan.running()) {
+        scan.poll();
+        if (scan.running()) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    require(!scan.timestamp().empty(), "No scan timestamp");
+    const Results& rows = scan.results();
+    require(rows.size() >= 39, "Incomplete provider coverage");
+    require(std::ranges::is_sorted(rows, {}, &Check::group), "Unsorted groups");
+    for (const auto& row : rows) {
+        require(!row.title.empty() && !row.value.empty() && !row.detail.empty() && !row.source.empty(),
+                "Missing display field");
+        require(static_cast<size_t>(row.group) < groupNames.size(), "Invalid group");
+        require(static_cast<size_t>(statusIndex(row.state)) < statusNames.size(), "Invalid status");
+        require(!guidance(row.title).empty(), "Missing help text for a check");
+    }
+    require(!guidance("Public network (active)").empty(), "Missing help for an active profile");
+    // A missing provider, unsupported hardware or denied access can all be valid readings.
+    // Check only the shape and coverage of the result, never the local security values.
+    auto has = [&](Group group, std::string_view title) {
+        return std::ranges::any_of(rows, [&](const Check& row) {
+            return row.group == group && contains(row.title, title);
+        });
+    };
+    require(has(Group::Device, "TPM") && has(Group::Device, "Secure Boot"), "Missing device checks");
+    require(has(Group::Core, "Memory integrity"), "Missing core isolation check");
+    require(has(Group::Antivirus, "Real-time protection"), "Missing antivirus check");
+    require(has(Group::Firewall, "Domain") && has(Group::Firewall, "Private") && has(Group::Firewall, "Public"),
+            "Missing firewall profile");
+    require(has(Group::Apps, "Smart App Control") && has(Group::Apps, "unwanted app"), "Missing app checks");
+    require(has(Group::Exploit, "CFG") && has(Group::Exploit, "ASLR"), "Missing exploit protection checks");
+}
+} // namespace
+
+int main(int argc, char** argv) {
+    try {
+        if (argc == 1) testModel();
+        else if (argc == 2 && std::string_view(argv[1]) == "--local") testLocalProviders();
+        else throw std::runtime_error("Usage: checker_tests [--local]");
+        std::puts("Checks passed.");
+        return 0;
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "%s\n", e.what());
+        return 1;
+    }
+}

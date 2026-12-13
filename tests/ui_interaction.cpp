@@ -1,0 +1,174 @@
+// Exercise the real widgets with synthetic input, without a window, GPU or local scan.
+#include "ui.hpp"
+
+#include <cstdio>
+#include <stdexcept>
+#include <string_view>
+
+namespace {
+using namespace shadows;
+
+const Results rows{
+    {Group::Device, "Trusted Platform Module (TPM)", State::On, "TPM 2.0", "Detected.", "TPM Base Services"},
+    {Group::Device, "Secure Boot", State::Unknown, "Unknown", "Unavailable.", "UEFI"},
+    {Group::Core, "Memory integrity", State::Off, "Off", "Disabled.", "Device Guard"},
+    {Group::Core, "Kernel-mode stack protection", State::Unsupported, "Unsupported", "Unavailable.", "Device Guard"},
+};
+
+void require(bool value, const char* reason) {
+    if (!value) throw std::runtime_error(reason);
+}
+
+struct Session {
+    ImGuiIO& io = ImGui::GetIO();
+    Dashboard dashboard;
+    float scale = 1;
+    bool running = false;
+
+    Session() {
+        io.DisplaySize = {1120,760};
+        io.DeltaTime = 1.f / 60;
+        // Permit on-demand font baking. We only inspect state and draw commands.
+        io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+        dashboard.init("Windows 11   /   Build 26100");
+        frame(3);
+    }
+
+    void frame(int count = 1) {
+        while (count-- > 0) {
+            ImGui::NewFrame();
+            dashboard.draw(rows, running, "12:34:56", scale, nullptr);
+            ImGui::Render();
+            require(ImGui::GetDrawData()->TotalVtxCount > 0, "Blank dashboard");
+        }
+    }
+
+    // Points are logical pixels, centered on the controls for each layout.
+    void click(float x, float y) {
+        io.AddMousePosEvent(x*scale,y*scale);
+        frame();
+        io.AddMouseButtonEvent(0,true);
+        frame();
+        io.AddMouseButtonEvent(0,false);
+        frame();
+    }
+};
+
+void exercise() {
+    Session s;
+    const auto& view = s.dashboard;
+    const auto& filter = view.filter;
+    const auto firstRow = [&] { s.click(430,413); };
+    s.click(690,207); // Review
+    require(filter.status == 1, "Review filter was not selected");
+    s.frame(20);
+    firstRow();
+    require(view.expanded == rows[2].title, "Status filter left the wrong row on top");
+    // Search while a row is expanded and the review filter is active.
+    s.io.AddKeyEvent(ImGuiMod_Ctrl,true);
+    s.io.AddKeyEvent(ImGuiKey_F,true);
+    s.frame();
+    s.io.AddKeyEvent(ImGuiKey_F,false);
+    s.io.AddKeyEvent(ImGuiMod_Ctrl,false);
+    s.frame(2);
+    s.io.AddInputCharactersUTF8("boot");
+    s.frame(20);
+    require(std::string_view(filter.query) == "boot", "Ctrl+F did not focus search");
+    require(filter.status == 1 && view.expanded.empty(), "Search lost status or kept a hidden row open");
+    s.click(670,506); // Empty result > Clear filters
+    require(filter.status == -1 && !filter.query[0], "Empty state did not clear both filters");
+
+    s.click(914,318); // Search by name
+    s.io.AddInputCharactersUTF8("boot");
+    s.frame(20);
+    s.click(1000,207); // Unavailable
+    require(filter.status == 3 && std::string_view(filter.query) == "boot", "Combined filters failed");
+    s.frame(20);
+    firstRow();
+    require(view.expanded == rows[1].title, "Search did not narrow the visible rows");
+
+    s.click(92,248); // Core isolation
+    require(filter.group == Group::Core && !filter.query[0] && filter.status == -1 && view.expanded.empty(),
+            "Navigation did not reset search, status and expanded row");
+
+    for (bool busy : {false,true}) {
+        s.running = busy;
+        s.frame(3);
+        s.io.AddKeyEvent(ImGuiKey_F5,true);
+        s.frame();
+        require(view.refresh == !busy, "F5 refresh did not respect busy state");
+        s.io.AddKeyEvent(ImGuiKey_F5,false);
+        s.frame();
+        require(!view.refresh, "Refresh persisted after key release");
+    }
+
+    s.running = false;
+    s.scale = 1.5f;
+    s.io.DisplaySize = {760*s.scale,520*s.scale};
+    s.frame(20);
+    require(filter.group == Group::Core, "DPI change lost selected category");
+    s.click(37,158); // Device security on the icon rail
+    s.click(37,202); // Back to Core isolation
+    require(filter.group == Group::Core, "Compact navigation missed its target");
+    s.frame(20);
+    s.click(279,272);
+    require(view.expanded == rows[2].title, "Scaled category row missed its target");
+    s.frame(20);
+    s.scale = 1;
+    s.io.DisplaySize = {1120,760};
+    s.frame(20);
+    require(view.expanded == rows[2].title, "DPI change lost expanded details");
+    s.click(430,373);
+    require(view.expanded.empty(), "Unable to collapse details after restoring DPI");
+
+    // Inspect outgoing actions here. Only the application dispatches them to Windows.
+    s.click(92,625);
+#ifdef SHADOWS_CHECKS_ONLY
+    require(!view.runtimes && !view.browserUrl, "Runtime page visible in checks-only build");
+#else
+    require(view.runtimes && view.refresh && !view.browserUrl, "Runtime navigation must only request local versions");
+    s.dashboard.runtimes = RuntimeVersions{"14.50.12345.0", "Not detected"};
+    const auto link = [&](float x, float y, std::string_view url) {
+        s.click(x,y);
+        require(view.browserUrl && view.browserUrl == url && !view.refresh, "Incorrect Visual C++ link");
+        s.frame();
+        require(!view.browserUrl, "Link was requested more than once");
+    };
+    link(360,287,"https://github.com/abbodi1406/vcredist/releases/latest/download/VisualCppRedist_AIO_x86_x64.exe");
+    link(532,287,"https://github.com/abbodi1406/vcredist/releases/latest");
+    link(983,448,"https://aka.ms/vc14/vc_redist.x64.exe");
+    link(983,520,"https://aka.ms/vc14/vc_redist.x86.exe");
+    s.click(980,376);
+    require(view.refresh && view.runtimes && !view.browserUrl, "Version refresh requested a download");
+    s.frame();
+    s.io.AddKeyEvent(ImGuiKey_F5,true);
+    s.frame();
+    require(view.refresh && view.runtimes && !view.browserUrl, "F5 should refresh local versions");
+    s.io.AddKeyEvent(ImGuiKey_F5,false);
+    s.frame();
+    s.click(90,110);
+    require(!view.runtimes && !filter.group && !view.refresh, "Could not leave runtime page");
+    s.scale = 1.5f;
+    s.io.DisplaySize = {760*s.scale,520*s.scale};
+    s.frame(3);
+    s.click(37,410);
+    require(view.runtimes && !view.browserUrl, "Runtime shortcut missing in compact layout");
+    link(195,220,"https://github.com/abbodi1406/vcredist/releases/latest/download/VisualCppRedist_AIO_x86_x64.exe");
+#endif
+}
+} // namespace
+
+int main() {
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    int result = 0;
+    try {
+        exercise();
+        std::puts("Dashboard interactions passed.");
+    } catch (const std::exception& error) {
+        std::fprintf(stderr, "%s\n",error.what());
+        result = 1;
+    }
+    ImGui::DestroyContext();
+    return result;
+}

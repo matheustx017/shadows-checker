@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.23)
-project(ShadowsChecker VERSION 1.1.0 LANGUAGES CXX RC)
+project(ShadowsChecker VERSION 1.2.0 LANGUAGES CXX RC)
 
 if(NOT WIN32 OR NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
   message(FATAL_ERROR "Build for 64-bit Windows with an MSVC-compatible compiler.")

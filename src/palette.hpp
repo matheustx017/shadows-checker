@@ -41,6 +41,7 @@ struct Palette {
     ImU32 artTint    = 0; // Keep the original violet illustrations by default.
     ImU32 danger     = tone(0xC94A38, 0xC23D2B);
     ImU32 dangerEnd  = tone(0xA83728, 0xA22F1F);
+    ImU32 disable    = tone(0xFF8A7A, 0xB5261A);
     static constexpr ImU32 onPrimary = IM_COL32_WHITE;
 
     // Active, Review, Info, Unavailable. Used on both neutral and tinted surfaces.

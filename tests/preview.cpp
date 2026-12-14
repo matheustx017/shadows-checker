@@ -125,6 +125,7 @@ int wmain(int argc, wchar_t** argv) {
     const auto& sample = loading || mode==L"empty" ? empty : rows;
     if (mode==L"filtered") dashboard.filter.status = 3;
     if (mode==L"active") dashboard.filter.status = 0;
+    if (mode==L"action") dashboard.filter.actionOnly = true;
     if (mode==L"search") std::snprintf(dashboard.filter.query,sizeof dashboard.filter.query,"TPM");
     if (argc >= 7 && std::wcscmp(argv[6],L"confirm")==0)
         dashboard.pending = dashboard.filter.group == Group::Apps ? Action::SteamAdmin :

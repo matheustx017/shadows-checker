@@ -122,6 +122,28 @@ void exercise() {
     require(view.expanded == rows[1].title, "Cross-category search missed the matching result");
     s.click(415,318); // Remove only the active status
     require(filter.status==-1 && std::string_view(filter.query)=="boot","Clear status also cleared search");
+    s.click(90,110); // Overview
+
+    // Exercise the clickable action-filter pill ("1 to disable") with a mix of actionable and no-need rows.
+    s.sample = {
+        {Group::Antivirus, "Dev Drive protection", State::On, "On", "Performance mode.", "Defender preferences"},
+        {Group::Antivirus, "Real-time protection", State::On, "On", "Scanning.", "Defender status"},
+        {Group::Exploit, "Bottom-up ASLR", State::On, "On", "ASLR.", "Get-ProcessMitigation -System"},
+    };
+    s.frame(4);
+    s.click(430,318); // "1 to disable" action filter pill
+    require(filter.actionOnly && filter.status==-1, "Action filter pill did not activate");
+    s.frame(20);
+    firstRow();
+    require(view.expanded == "Real-time protection", "Action filter did not isolate actionable row");
+    s.click(690,207); // Selecting a status card clears actionOnly
+    require(!filter.actionOnly && filter.status==1, "Status filter did not clear actionOnly");
+    s.click(690,207); // Reset status
+    s.click(430,318); // Re-enable action filter
+    require(filter.actionOnly, "Action filter did not re-enable");
+    s.click(430,318); // Toggle action filter back off
+    require(!filter.actionOnly, "Action filter did not clear on second click");
+    s.sample = rows;
     s.click(92,248);
 
     s.sample.clear();

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "checks.hpp"
+#include "recommendation.hpp"
 #include <algorithm>
 #include <array>
 #include <optional>
@@ -24,10 +25,17 @@ inline bool contains(std::string_view text, std::string_view search) {
     }).begin() != text.end() || search.empty();
 }
 
+struct ActionCounts {
+    int disable = 0;
+    int restart = 0;
+    int total() const { return disable + restart; }
+};
+
 struct Filter {
     std::optional<Group> group;
     int status = -1;
     char query[96]{};
+    bool actionOnly = false;
 
     bool inGroup(const Check& item) const { return !group || *group == item.group; }
     // Ignore pasted whitespace without changing the text or caret in the editor.
@@ -40,16 +48,29 @@ struct Filter {
     }
     bool matches(const Check& item) const {
         if (!inGroup(item) || (status != -1 && statusIndex(item.state) != status)) return false;
+        const auto rec = recommendation(item);
+        if (actionOnly && !needsAction(rec.advice)) return false;
         const auto text = searchText();
         return text.empty() || contains(item.title, text) ||
             contains(groupNames[static_cast<int>(item.group)], text) ||
             contains(statusNames[statusIndex(item.state)], text) ||
+            (*rec.badge && contains(rec.badge, text)) ||
             contains(item.source, text) || contains(item.value, text) || contains(item.detail, text);
     }
     std::array<int, 4> counts(const Results& checks) const {
         std::array<int, 4> total{};
         for (const auto& item : checks)
             if (inGroup(item)) ++total[statusIndex(item.state)];
+        return total;
+    }
+    ActionCounts actionCounts(const Results& checks) const {
+        ActionCounts total{};
+        for (const auto& item : checks) {
+            if (!inGroup(item)) continue;
+            const auto advice = recommendation(item).advice;
+            if (advice == Advice::Disable) ++total.disable;
+            else if (advice == Advice::Restart) ++total.restart;
+        }
         return total;
     }
 };

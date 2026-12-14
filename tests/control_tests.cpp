@@ -152,7 +152,7 @@ void exercise(float scale) {
     check(ui.pending==Action::DisableCfg && ui.requested==Action::None,"Exploit protection toggle did not request disable");
     press(ImGuiKey_Escape);
 
-    // Bulk changes must not include results hidden by search or a status filter.
+    // Bulk changes must not include results hidden by search, status or action filter.
     ui.filter.status = 0;
     frame(3);
     click(855,90);
@@ -163,6 +163,11 @@ void exercise(float scale) {
     click(855,90);
     click(1035,368);
     check(ui.pending==Action::None && ui.requested==Action::None,"Bulk change offered in search results");
+    ui.filter = {{},-1,"",true};
+    frame(3);
+    click(855,90);
+    click(1035,368);
+    check(ui.pending==Action::None && ui.requested==Action::None,"Bulk change offered in action-only filter");
     ui.filter = {};
     frame(3);
     click(855,90);
@@ -274,11 +279,11 @@ void exercise(float scale) {
     click(415,414);
     frame(16);
     check(ui.expanded=="Secure Boot" && ui.pending==Action::None,"Firmware should only expand");
-    click(320,539);
+    click(320,583);
     check(ui.page==Page::Device && ui.requested==Action::None,"Wrong device page");
     frame();
     check(ui.page==Page::None,"Repeated page request");
-    click(487,539);
+    click(487,583);
     check(ui.page==Page::Recovery && ui.requested==Action::None,"Recovery must be a separate choice");
     click(75,672);
     check(ui.page==Page::Home,"Windows Security shortcut");

@@ -16,7 +16,7 @@ add_library(imgui STATIC
 target_include_directories(imgui PUBLIC ${IMGUI} ${IMGUI}/backends)
 target_link_libraries(imgui PUBLIC d3d11 dxgi d3dcompiler dwmapi)
 
-add_library(checker STATIC src/checks.hpp src/scan.cpp src/scan.hpp src/model.hpp
+add_library(checker STATIC src/checks.hpp src/scan.cpp src/scan.hpp src/model.hpp src/recommendation.hpp
   src/actions.cpp src/actions.hpp src/pages.hpp src/enable.cpp
   src/steam.cpp src/steam.hpp
   src/anti_cheat_startup.cpp src/anti_cheat_startup.hpp
@@ -49,7 +49,7 @@ set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT ShadowsChecker)
 include(CTest)
 if(BUILD_TESTING)
   foreach(test IN ITEMS action_tests page_tests command_tests control_tests host_tests motion_tests
-                        locale_tests language_ui_tests theme_tests theme_ui_tests)
+                        recommendation_tests locale_tests language_ui_tests theme_tests theme_ui_tests)
     add_executable(${test} tests/${test}.cpp)
     target_link_libraries(${test} PRIVATE dashboard)
     add_test(NAME ${test} COMMAND ${test})

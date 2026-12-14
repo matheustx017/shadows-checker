@@ -41,6 +41,7 @@ void checkContrast(const Palette& pal) {
     for (auto color : pal.status)
         require(contrast(color,pal.surface,.11)>=4.5 && contrast(color,pal.panelStart,.15)>=4.5,
                 "Insufficient status contrast");
+    require(contrast(pal.disable,pal.surface,.14)>=4.5, "Insufficient disable badge contrast");
 }
 
 void exercise(bool compact) {

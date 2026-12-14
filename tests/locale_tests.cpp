@@ -3,6 +3,7 @@
 #include "locale.hpp"
 #include "pages.hpp"
 #include "preview_data.hpp"
+#include "recommendation.hpp"
 #ifndef SHADOWS_CHECKS_ONLY
 #include "runtimes.hpp"
 #endif
@@ -114,6 +115,40 @@ void testCatalog() {
                      "Windows reports Secure Boot is active.", "Windows completed the 2023 certificate update.",
                      "Turning on {0}…", "{0} is set to On.", "{0} firewall is on.", "{0} (active)"})
         covered(key);
+    for (auto key : {"Should disable", "Restart PC", "OK", "Optional", "No need to disable", "Verify", "See below",
+                     "{0} to disable", "{0} to restart", "{0} pending", "All set",
+                     "Show only settings that need action", "Clear action filter",
+                     "No settings need to be disabled in this view.", "What to do",
+                     "Not supported on this Windows version or hardware. No action needed.",
+                     "No need to disable. You can leave this setting as it is.",
+                     "Already off. No action needed.",
+                     "Could not read this setting. Open Windows Security to check if it is disabled.",
+                     "Disable this setting using the toggle on this row.",
+                     "Disable this setting using the toggle, then restart your PC.",
+                     "Already set to off. Restart your PC for this change to take effect.",
+                     "Could not read this setting. Check Secure Boot in your PC's UEFI/BIOS firmware settings.",
+                     "Disable Secure Boot in your PC's UEFI/BIOS firmware settings.",
+                     "Could not read installed apps. Review Installed apps in Windows Settings.",
+                     "No supported kernel-mode anti-cheat was listed.",
+                     "Inventory only. Disable detected anti-cheats using the startup rows below.",
+                     "Could not read this setting. Check Startup apps and Windows services manually.",
+                     "Disable startup using the button on this row, then restart your PC if the driver is loaded.",
+                     "Already ready. No conflicting startup service is active.",
+                     "Already off. Restart your PC if you just changed it.",
+                     "Turn off Tamper protection in Windows Security so Defender settings can be changed.",
+                     "Disable this setting in Windows Security so apps are not blocked from writing files.",
+                     "Active threat detected. Review it in Windows Security.",
+                     "Optional. Usually no need to disable unless Windows Firewall blocks a connection.",
+                     "Optional. Leave off unless a game or tool specifically asks for Steam as administrator.",
+                     "Turn off Smart App Control using the button on this row (turning it back on requires reinstalling Windows).",
+                     "Disable this setting in Windows Security or update the device policy.",
+                     "Optional. Usually no need to disable unless a specific app or tool requires it."})
+        covered(key);
+    for (const Check& row : preview::rows) {
+        const auto rec = recommendation(row);
+        if (*rec.badge) covered(rec.badge);
+        covered(rec.action);
+    }
 #ifndef SHADOWS_CHECKS_ONLY
     for (auto key : {"VC++ & DirectX", "Download latest", "Download DirectX", "Check AIO online", "View legacy files",
                      "Check Visual C++ versions, the Windows DirectX version and legacy files (F5)",
@@ -220,6 +255,13 @@ void testLanguagesAndSearch() {
     }
     require(matches({{},-1,"À VÉRIFIER"},row,Language::French), "Localized status search");
     require(matches({{},-1,"A VERIFIER"},row,Language::French), "Unaccented status search");
+    const Check devDrive{Group::Antivirus,"Dev Drive protection",State::On,"On","Performance mode.","Defender preferences"};
+    require(matches({{},-1,"inutile de desactiver"},devDrive,Language::French), "Localized recommendation search");
+    require(matches({{},-1,"no need to disable"},devDrive,Language::French), "English recommendation fallback search");
+    const Check realTimeOn{Group::Antivirus,"Real-time protection",State::On,"On","Scanning.","Defender status"};
+    require(matches({{},-1,"a desactiver"},realTimeOn,Language::French), "Localized should-disable search");
+    require(matches({{},-1,"",true},realTimeOn,Language::French) &&
+            !matches({{},-1,"",true},devDrive,Language::French), "actionOnly localized filter");
     require(matches({{},-1,"  inicializacao  "},row,Language::Portuguese), "Pasted unaccented title");
     require(matches({{},-1,"  安全启动 "},row,Language::Chinese), "Pasted localized title");
     require(matches({Group::Device,1," \t "},row,Language::English) &&

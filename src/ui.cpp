@@ -4,6 +4,7 @@
 #include "art.hpp"
 #include "setting_icons.hpp"
 #include "guide.hpp"
+#include "recommendation.hpp"
 #include "scan.hpp"
 
 #include <shellapi.h>
@@ -31,6 +32,38 @@ Color mix(Color a, Color b, float t) {
         return static_cast<unsigned>(std::lerp(float(a>>shift & 255),float(b>>shift & 255),t)+.5f);
     };
     return IM_COL32(channel(0),channel(8),channel(16),channel(24));
+}
+
+struct AdviceStyle {
+    Color fg;
+    Color bg;
+    Color border;
+    std::optional<Icon> icon;
+    bool emphasize;
+};
+
+AdviceStyle adviceStyle(Advice advice, const Palette& pal) {
+    switch (advice) {
+    case Advice::Disable:
+        return {pal.disable, alpha(pal.disable, pal.light ? .10f : .14f),
+                alpha(pal.disable, pal.light ? .42f : .48f), Icon::Alert, true};
+    case Advice::Restart:
+        return {pal.status[1], alpha(pal.status[1], pal.light ? .10f : .13f),
+                alpha(pal.status[1], pal.light ? .38f : .42f), Icon::Refresh, true};
+    case Advice::Ready:
+        return {pal.status[0], alpha(pal.status[0], .10f), 0, Icon::Check, false};
+    case Advice::Optional:
+        return {pal.status[2], alpha(pal.status[2], .08f), alpha(pal.status[2], .24f), std::nullopt, false};
+    case Advice::NoNeed:
+        return {pal.muted, alpha(pal.text, pal.light ? .04f : .045f), alpha(pal.border, .90f), std::nullopt, false};
+    case Advice::Check:
+        return {pal.status[1], alpha(pal.status[1], .10f), alpha(pal.status[1], .32f), Icon::Alert, false};
+    case Advice::InfoOnly:
+        return {pal.status[2], alpha(pal.status[2], .09f), 0, Icon::Info, false};
+    case Advice::None:
+        break;
+    }
+    return {pal.muted, 0, 0, std::nullopt, false};
 }
 
 // Positions and font sizes use device-independent pixels throughout.
@@ -429,6 +462,7 @@ void Dashboard::summary(const Results& checks, float x, float y, float w, float 
         const float left = pos+gapX, width = span-2*gapX;
         if (c.button("filter",left,tileY,width,tileHeight)) {
             filter.status = filter.status==i ? -1 : i;
+            filter.actionOnly = false;
             changeView();
         }
         const bool focused = ui::IsItemFocused() && ui::GetIO().NavVisible;
@@ -567,7 +601,7 @@ void Dashboard::emptyResults(const Results& checks, float x, float center, float
     const Canvas c{lastScale,renderer};
     const float mid = x+w*.5f;
     const bool searching = !filter.searchText().empty();
-    const bool filtered = searching || filter.status>=0;
+    const bool filtered = searching || filter.status>=0 || filter.actionOnly;
     const auto title = running ? "Checking Windows settings…" :
                        filtered ? "No matching checks" : "No checks available";
     c.box(mid-23,center-68,46,46,alpha(pal.accent,.10f),14);
@@ -600,6 +634,7 @@ void Dashboard::emptyResults(const Results& checks, float x, float center, float
     if (button(label,left,firstW,filtered ? Icon::Close : Icon::Refresh)) {
         if (filtered) {
             filter.status = -1;
+            filter.actionOnly = false;
             filter.query[0] = 0;
             changeView();
         } else if (pending==Action::None) {
@@ -628,8 +663,10 @@ void Dashboard::list(const Results& checks, float x, float y, float w, float h, 
         if (matches(filter,row,language)) visibleRows.push_back(&row);
     }
     const int count = static_cast<int>(visibleRows.size());
+    const auto actions = filter.actionCounts(checks);
+    const int actionTotal = actions.total();
     const bool selected = filter.status>=0;
-    const bool filtered = selected || !filter.searchText().empty();
+    const bool filtered = selected || filter.actionOnly || !filter.searchText().empty();
     const char* label = filtered ? "Results" : filter.group ? "Checks" : "All checks";
     char n[32];
     if (running && checks.empty()) std::snprintf(n,sizeof n,"–");
@@ -640,15 +677,34 @@ void Dashboard::list(const Results& checks, float x, float y, float w, float h, 
     // never move the filter or resize the heading under the pointer.
     const float room = sx-x-58;
     const float statusW = selected ? base.measure(medium,15,statusNames[filter.status]).x+45 : 0;
-    const float labelSize = base.fit(medium,22,label,room-badgeW-statusW-(selected ? 23 : 11));
+    std::string actionText;
+    const bool showActionChip = !checks.empty() && (actionTotal>0 || (!running && !selected));
+    if (showActionChip) {
+        if (actionTotal>0) {
+            if (actions.disable>0 && actions.restart==0)
+                actionText = formatLabel(language,"{0} to disable",{std::to_string(actions.disable)});
+            else if (actions.disable==0)
+                actionText = formatLabel(language,"{0} to restart",{std::to_string(actions.restart)});
+            else
+                actionText = formatLabel(language,"{0} pending",{std::to_string(actionTotal)});
+        } else {
+            actionText = translate(language,"All set");
+        }
+    }
+    const float actionChipW = showActionChip ? base.measure(medium,15,actionText.c_str()).x+
+        (filter.actionOnly ? 58.f : 38.f) : 0.f;
+    const float labelRoom = selected ? room-badgeW-statusW-23 :
+        std::max(100.f,room-badgeW-(showActionChip ? std::min(actionChipW,room*.45f)+23 : 11));
+    const float labelSize = base.fit(medium,22,label,labelRoom);
     base.text(medium,labelSize,x,y+18,pal.text,label);
     const float badgeX = x+base.measure(medium,labelSize,label).x+11;
     base.box(badgeX,y+6,badgeW,24,alpha(pal.accent,.135f),7);
     base.text(medium,15,badgeX+badgeW*.5f,y+18,pal.accent,n,true);
+    float chipLeft = badgeX+badgeW+12;
     if (selected) {
         const char* name = statusNames[filter.status];
         const auto tint = pal.status[filter.status];
-        const float left = badgeX+badgeW+12;
+        const float left = chipLeft;
         const float width = std::min(x+room-left,statusW);
         if (base.button("resetStatus",left,y,width,36)) {
             filter.status = -1;
@@ -661,6 +717,39 @@ void Dashboard::list(const Results& checks, float x, float y, float w, float h, 
         base.text(medium,15,left+11,y+18,tint,name,false,width-41);
         base.glyph(Icon::Close,left+width-16,y+18,15,tint);
         tip(renderer,"Clear status filter");
+        chipLeft = left+width+10;
+    }
+    if (showActionChip && x+room-chipLeft>=84.f) {
+        const float width = std::min(x+room-chipLeft,actionChipW);
+        if (actionTotal>0) {
+            const Color tint = actions.disable>0 ? pal.disable : pal.status[1];
+            const Icon lead = actions.disable>0 ? Icon::Alert : Icon::Refresh;
+            if (base.button("actionFilter",chipLeft,y,width,36)) {
+                filter.actionOnly = !filter.actionOnly;
+                if (filter.actionOnly) filter.status = -1;
+                changeView();
+            }
+            const float hot = fade("actionFilterOver",ui::IsItemHovered());
+            const bool focused = ui::IsItemFocused() && ui::GetIO().NavVisible;
+            const float fillAlpha = (filter.actionOnly ? .16f : .09f) + .06f*hot;
+            const float ringAlpha = (filter.actionOnly ? .68f : .34f) + .26f*hot;
+            base.box(chipLeft,y+3,width,30,alpha(tint,fillAlpha),8);
+            base.outline(chipLeft,y+3,width,30,focused ? pal.text : alpha(tint,ringAlpha),8);
+            base.glyph(lead,chipLeft+15,y+18,14,tint);
+            const float maxTextW = width-(filter.actionOnly ? 52.f : 34.f);
+            base.text(medium,15,chipLeft+28,y+18,tint,actionText.c_str(),false,maxTextW);
+            if (filter.actionOnly) base.glyph(Icon::Close,chipLeft+width-15,y+18,14,tint);
+            tip(renderer,filter.actionOnly ? "Clear action filter" : "Show only settings that need action");
+        } else {
+            const Color tint = pal.status[0];
+            base.box(chipLeft,y+4,width,28,alpha(tint,.09f),8);
+            base.outline(chipLeft,y+4,width,28,alpha(tint,.28f),8);
+            base.glyph(Icon::Check,chipLeft+14,y+18,14,tint);
+            base.text(medium,15,chipLeft+27,y+18,tint,actionText.c_str(),false,width-34.f);
+            ui::SetCursorScreenPos(base.p(chipLeft,y+4));
+            ui::Dummy(base.p(width,28));
+            tip(renderer,"No settings need to be disabled in this view.");
+        }
     }
     if (showBackToTop) {
         if (base.button("backToTop",sx-46,y,36,36)) {
@@ -716,12 +805,23 @@ void Dashboard::list(const Results& checks, float x, float y, float w, float h, 
         constexpr float toggleWidth = 54.f;
         std::array<int,groupNames.size()> remaining{};
         std::array<float,groupNames.size()> statusColumn{};
+        std::array<float,groupNames.size()> controlColumn{};
         for (auto* visible : visibleRows) {
             const auto& row = *visible;
             const int index = static_cast<int>(row.group);
             ++remaining[index];
             if (offer(row))
                 statusColumn[index] = std::max(statusColumn[index],c.measure(medium,16,row.value.c_str()).x+37);
+        }
+        for (auto* visible : visibleRows) {
+            const auto& row = *visible;
+            const int index = static_cast<int>(row.group);
+            const float tagW = std::max(68.f,c.measure(medium,16,row.value.c_str()).x+37);
+            const auto* ctl = offer(row);
+            const float cmdW = !ctl ? 0.f : ctl->isToggle() ? toggleWidth :
+                std::max(88.f,c.measure(medium,16,ctl->button).x+28);
+            const float used = ctl ? std::max(tagW,statusColumn[index])+cmdW+16.f : tagW;
+            controlColumn[index] = std::max(controlColumn[index],used);
         }
         int previous = -1, ordinal = 0;
         for (auto* visible : visibleRows) {
@@ -773,13 +873,34 @@ void Dashboard::list(const Results& checks, float x, float y, float w, float h, 
             const float tagX = x+w-tagWidth-46;
             const float commandX = x+w-46-std::max(tagWidth,statusColumn[group])-commandW-16;
             const float inset = w<670 ? 50.f : 55.f;
-            const float textWidth = (control ? commandX : tagX)-x-inset-15;
+            const auto rec = recommendation(row);
+            const bool hasAdvice = rec.advice != Advice::None && *rec.badge;
+            const auto aStyle = adviceStyle(rec.advice,pal);
+            const float advicePad = aStyle.icon ? 34.f : 20.f;
+            float adviceW = 0.f;
+            if (hasAdvice) {
+                const float maxAdviceW = w<720 ? 154.f : 194.f;
+                adviceW = std::min(c.measure(medium,14,rec.badge).x+advicePad,maxAdviceW);
+            }
+            const float rowControlLeft = control ? commandX : tagX;
+            const float alignedRight = x+w-46.f-controlColumn[group]-12.f;
+            const float adviceRight = (w>=720 && alignedRight<=rowControlLeft-12.f &&
+                                       alignedRight-adviceW-(x+inset+15.f)>=195.f)
+                ? alignedRight : rowControlLeft-12.f;
+            const float adviceX = hasAdvice ? adviceRight-adviceW : rowControlLeft;
+            const float textWidth = std::max(80.f,(hasAdvice ? adviceX : rowControlLeft)-x-inset-15.f);
             const auto titleSize = c.measure(regular,18,row.title.c_str(),textWidth);
             const float rowH = std::max(49.f,titleSize.y+20);
             const float mid = yy+rowH*.5f;
-            bool clicked = c.button("expand",x,yy,control ? commandX-x : w,rowH);
+            bool clicked = c.button("expand",x,yy,hasAdvice ? adviceX-x : (control ? commandX-x : w),rowH);
             const bool focused = ui::IsItemFocused() && ui::GetIO().NavVisible;
             bool hovered = ui::IsItemHovered();
+            if (hasAdvice) {
+                const float rightEdge = control ? commandX : x+w;
+                clicked |= c.button("advice",adviceX,yy,std::max(adviceW,rightEdge-adviceX),rowH,false);
+                hovered |= ui::IsItemHovered();
+                tip(renderer,rec.action);
+            }
             if (control) {
                 const float cut = commandX+commandW;
                 clicked |= c.button("value",cut,yy,x+w-cut,rowH,false);
@@ -799,21 +920,26 @@ void Dashboard::list(const Results& checks, float x, float y, float w, float h, 
             const float arrow = slide*slide*(3-2*slide);
             animating |= slide>0 && slide<1;
             const float detailW = w-inset-20;
-            // Keep both text blocks at their final wrap width as the row slides open.
+            // Keep all expanded text blocks at their final wrap width as the row slides open.
+            const bool showActionCallout = arrow>0 && *rec.action;
+            const float actionTextW = std::max(80.f,detailW-42.f);
+            const float actionBoxH = showActionCallout ? c.measure(medium,16,rec.action,actionTextW).y+14.f : 0.f;
+            const float actionGap = showActionCallout ? 10.f : 0.f;
             const auto advice = arrow>0 ? guidance(row.title) : std::string_view{};
             const float detailHeight = arrow>0 ? c.measure(regular,17,row.detail.c_str(),detailW).y : 0;
             const float adviceHeight = advice.empty() ? 0 : c.measure(regular,16,advice.data(),detailW).y+6;
             const auto targetPage = pageFor(row);
             const float footerHeight = targetPage == Page::None && arrow>0 ?
                 58+c.measure(regular,15,row.executable.c_str(),detailW).y : 93.f;
-            const float extra = (detailHeight+adviceHeight+footerHeight)*arrow;
+            const float extra = (actionBoxH+actionGap+detailHeight+adviceHeight+footerHeight)*arrow;
             const auto flags = (first ? ImDrawFlags_RoundCornersTop : 0) |
                                (last ? ImDrawFlags_RoundCornersBottom : 0);
             const float rounding = flags ? 10*c.s : 0;
             const auto a = c.p(x,yy), b = c.p(x+w,yy+rowH+extra);
             c.dl->AddRectFilled(a,b,pal.surface,rounding,flags);
             c.dl->AddRectFilled(a,b,alpha(pal.accent,.065f*arrow + .045f*hover),rounding,flags);
-            if (arrow>0) c.box(x+1,yy+8,3,rowH+extra-16,alpha(pal.accent,arrow),2);
+            if (arrow>0) c.box(x+1,yy+8,3,rowH+extra-16,alpha(aStyle.emphasize ? aStyle.fg : pal.accent,arrow),2);
+            else if (aStyle.emphasize) c.box(x+1,yy+9,3,rowH-18,alpha(aStyle.fg,.85f),2);
             if (focused)
                 c.outline(x+2,yy+2,w-4,rowH-4,pal.accent,7);
             if (!last) c.box(x+inset,yy+rowH+extra-1,w-inset-19,1,pal.border);
@@ -825,6 +951,20 @@ void Dashboard::list(const Results& checks, float x, float y, float w, float h, 
                                  mix(pal.icon,pal.accent,highlightIcon));
             }
             c.wrap(regular,18,x+inset,mid-titleSize.y*.5f,textWidth,pal.text,row.title.c_str());
+            if (hasAdvice) {
+                c.box(adviceX,mid-11.5f,adviceW,23.f,aStyle.bg,11.5f);
+                if (aStyle.border) c.outline(adviceX,mid-11.5f,adviceW,23.f,aStyle.border,11.5f);
+                const float innerW = adviceW-advicePad;
+                const float aSize = c.fit(medium,14,rec.badge,innerW);
+                const float aTextW = c.measure(medium,aSize,rec.badge).x;
+                if (aStyle.icon) {
+                    const float labelX = adviceX+(adviceW-aTextW)*.5f+8.f;
+                    c.glyph(*aStyle.icon,labelX-11.f,mid,13.f,aStyle.fg);
+                    c.text(medium,aSize,labelX,mid,aStyle.fg,rec.badge);
+                } else {
+                    c.text(medium,aSize,adviceX+adviceW*.5f,mid,aStyle.fg,rec.badge,true);
+                }
+            }
             const int rowStatus = statusIndex(row.state);
             const Color color = pal.status[rowStatus];
             c.box(tagX,mid-12,tagWidth,24,alpha(color,.11f),12);
@@ -874,9 +1014,24 @@ void Dashboard::list(const Results& checks, float x, float y, float w, float h, 
             if (arrow>0) {
                 c.dl->PushClipRect(c.p(x,yy+rowH),b,true);
                 const int detailStart = c.dl->VtxBuffer.Size;
-                c.wrap(regular,17,x+inset,yy+rowH,detailW,pal.detail,row.detail.c_str());
-                if (!advice.empty()) c.wrap(regular,16,x+inset,yy+rowH+detailHeight+6,detailW,pal.muted,advice.data());
-                const float sourceY = yy+rowH+detailHeight+adviceHeight+20;
+                float detailTop = yy+rowH;
+                if (showActionCallout) {
+                    const Color boxFill = rec.advice==Advice::NoNeed || rec.advice==Advice::None
+                        ? alpha(pal.text,pal.light ? .035f : .04f)
+                        : alpha(aStyle.fg,pal.light ? .08f : .10f);
+                    const Color boxRing = rec.advice==Advice::NoNeed || rec.advice==Advice::None
+                        ? alpha(pal.border,.85f) : alpha(aStyle.fg,.32f);
+                    const Color boxText = rec.advice==Advice::NoNeed || rec.advice==Advice::None
+                        ? pal.detail : aStyle.fg;
+                    c.box(x+inset,detailTop,detailW,actionBoxH,boxFill,8);
+                    c.outline(x+inset,detailTop,detailW,actionBoxH,boxRing,8);
+                    c.glyph(aStyle.icon.value_or(Icon::Info),x+inset+17,detailTop+actionBoxH*.5f,15,boxText);
+                    c.wrap(medium,16,x+inset+32,detailTop+7,actionTextW,boxText,rec.action);
+                    detailTop += actionBoxH+actionGap;
+                }
+                c.wrap(regular,17,x+inset,detailTop,detailW,pal.detail,row.detail.c_str());
+                if (!advice.empty()) c.wrap(regular,16,x+inset,detailTop+detailHeight+6,detailW,pal.muted,advice.data());
+                const float sourceY = detailTop+detailHeight+adviceHeight+20;
                 c.text(medium,15,x+inset,sourceY,pal.accent,"Source");
                 c.text(regular,15,x+inset+c.measure(medium,15,"Source").x+12,sourceY,pal.muted,row.source.c_str());
                 if (targetPage == Page::None)
@@ -1363,7 +1518,8 @@ void Dashboard::draw(const Results& checks, bool running, const char* stamp, flo
     const float offW = 148, offX = bx-offW-16;
     // A bulk change would include readings hidden by a status filter or search.
     const bool hasBulkSpace = !runtimes && filter.group!=Group::Device;
-    const bool showTurnAllOff = hasBulkSpace && !checks.empty() && filter.status<0 && filter.searchText().empty();
+    const bool showTurnAllOff = hasBulkSpace && !checks.empty() && filter.status<0 &&
+        !filter.actionOnly && filter.searchText().empty();
     const float headingWidth = hasBulkSpace ? offX-x-16 : w-195;
     const char* title = runtimes ? "Visual C++ & DirectX" :
                         filter.group ? groupNames[static_cast<int>(*filter.group)] : "Security overview";

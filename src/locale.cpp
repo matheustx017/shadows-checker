@@ -17,6 +17,7 @@ constexpr Phrase phrases[] = {
 #include "locale/anticheat_startup.inc"
 #include "locale/steam.inc"
 #include "locale/toggles.inc"
+#include "locale/advice.inc"
 #ifndef SHADOWS_CHECKS_ONLY
 #include "locale/runtimes.inc"
 #include "locale/directx.inc"
@@ -168,6 +169,8 @@ std::string formatLabel(Language language, View key, std::initializer_list<View>
 bool matches(const Filter& filter, const Check& row, Language language) {
     if (filter.matches(row)) return true;
     if (!filter.inGroup(row) || (filter.status!=-1 && statusIndex(row.state)!=filter.status)) return false;
+    const auto rec = recommendation(row);
+    if (filter.actionOnly && !needsAction(rec.advice)) return false;
     const auto query = wide(filter.searchText());
     if (query.empty()) return false;
     // Combining marks can represent distinct letters or vowels in other scripts.
@@ -180,6 +183,7 @@ bool matches(const Filter& filter, const Check& row, Language language) {
             flags,value.c_str(),-1,query.c_str(),-1,nullptr,nullptr,nullptr,0)>=0;
     };
     return has(row.title) || has(groupNames[static_cast<int>(row.group)]) || has(row.value) ||
-           has(row.source) || has(row.detail) || has(statusNames[statusIndex(row.state)]);
+           has(row.source) || has(row.detail) || has(statusNames[statusIndex(row.state)]) ||
+           (*rec.badge && has(rec.badge));
 }
 } // namespace shadows

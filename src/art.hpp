@@ -7,7 +7,7 @@ enum Icon {
     Overview, Device, Core, Antivirus, Firewall, Apps, Exploit,
     Check, Alert, Info, Unknown, Search, Refresh, Clock, Out, Lock,
     Down, Close, Minimize, Maximize, Restore, Windows, Download, Package, Cube,
-    Moon, Sun, Monitor, Globe
+    Moon, Sun, Monitor, Globe, Funnel, Top
 };
 void icon(Icon symbol, ImVec2 center, float size, ImU32 color, float angle = 0);
 void logo(ImVec2 origin, float size, const Palette& pal);

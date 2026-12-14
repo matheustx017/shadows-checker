@@ -52,7 +52,7 @@ bool saveBmp(const wchar_t* path, ID3D11Device* device, ID3D11DeviceContext* con
 
 int wmain(int argc, wchar_t** argv) {
     if (argc < 5 || argc > 9) {
-        std::fputs("Usage: test_preview file.bmp width height scale [category 0-6 or runtimes] [0|1|confirm|steam|current|older|unknown|files|languages|themes] [language tag] [dark|light|system|midnight|forest|rose|sand]\n", stderr);
+        std::fputs("Usage: test_preview file.bmp width height scale [category 0-6 or runtimes] [0|1|filtered|search|loading|empty|confirm|steam|current|older|unknown|files|languages|themes] [language tag] [dark|light|system|midnight|forest|rose|sand]\n", stderr);
         return 2;
     }
     const auto width = std::wcstoul(argv[2], nullptr, 10);
@@ -119,6 +119,12 @@ int wmain(int argc, wchar_t** argv) {
             dashboard.releaseState = ReleaseState::Failed;
         }
     } else if (category) dashboard.filter.group = static_cast<Group>(category - 1);
+    const std::wstring_view mode = argc>=7 ? argv[6] : L"";
+    const Results empty;
+    const bool loading = mode==L"loading";
+    const auto& sample = loading || mode==L"empty" ? empty : rows;
+    if (mode==L"filtered") dashboard.filter.status = 3;
+    if (mode==L"search") std::snprintf(dashboard.filter.query,sizeof dashboard.filter.query,"TPM");
     if (argc >= 7 && std::wcscmp(argv[6],L"confirm")==0)
         dashboard.pending = dashboard.filter.group == Group::Apps ? Action::SteamAdmin :
                             dashboard.filter.group == Group::Core ? Action::DisableVanguard : Action::Cloud;
@@ -144,7 +150,7 @@ int wmain(int argc, wchar_t** argv) {
         }
         ImGui_ImplDX11_NewFrame();
         ImGui::NewFrame();
-        dashboard.draw(rows, false, "20:14:03", scale, nullptr);
+        dashboard.draw(sample, loading, sample.empty() ? "" : "20:14:03", scale, nullptr);
         ImGui::Render();
         constexpr float clear[4] = {0, 0, 0, 1};
         context->OMSetRenderTargets(1, target.GetAddressOf(), nullptr);

@@ -93,17 +93,17 @@ constexpr ActionSpec actions[]{
         "Turn off Smart App Control permanently. Windows requires a clean reinstall to turn Smart App Control back on."},
 
     // Bulk disable actions
-    {Action::DisableAllCore, ActionKind::Disable, Group::Core, "All Core isolation protections", "Turn off all",
+    {Action::DisableAllCore, ActionKind::Disable, Group::Core, "All Core isolation protections", "Turn all off",
         "Turn off VBS, Memory integrity (HVCI), Kernel-mode stack protection, LSA protection and the vulnerable driver blocklist in one step. Restart your PC to apply.", true, true},
-    {Action::DisableAllAntivirus, ActionKind::Disable, Group::Antivirus, "All Microsoft Defender protections", "Turn off all",
+    {Action::DisableAllAntivirus, ActionKind::Disable, Group::Antivirus, "All Microsoft Defender protections", "Turn all off",
         "Turn off Real-time protection, Cloud-delivered protection, Controlled folder access, Automatic sample submission and Dev Drive protection in one step. Tamper protection may block Defender changes.", false, true},
-    {Action::DisableAllFirewall, ActionKind::Disable, Group::Firewall, "All Windows Firewall profiles", "Turn off all",
+    {Action::DisableAllFirewall, ActionKind::Disable, Group::Firewall, "All Windows Firewall profiles", "Turn all off",
         "Turn off Domain, Private and Public Windows Firewall profiles in one step. Organization policies still apply.", false, true},
-    {Action::DisableAllApps, ActionKind::Disable, Group::Apps, "All App & browser protections", "Turn off all",
+    {Action::DisableAllApps, ActionKind::Disable, Group::Apps, "All App & browser protections", "Turn all off",
         "Turn off Defender PUA blocking, SmartScreen for apps and files and Phishing protection in one step. Smart App Control is left for individual confirmation.", false, true},
-    {Action::DisableAllExploit, ActionKind::Disable, Group::Exploit, "All Exploit protections", "Turn off all",
+    {Action::DisableAllExploit, ActionKind::Disable, Group::Exploit, "All Exploit protections", "Turn all off",
         "Turn off CFG, DEP, Mandatory ASLR, Bottom-up ASLR, High-entropy ASLR, SEHOP and Heap integrity system-wide in one step. Existing apps may need to restart.", false, true},
-    {Action::DisableAllProtections, ActionKind::Disable, Group::Device, "All Windows protections", "Turn off all",
+    {Action::DisableAllProtections, ActionKind::Disable, Group::Device, "All Windows protections", "Turn all off",
         "Turn off Microsoft Defender, Windows Firewall, Core Isolation, SmartScreen/PUA and Exploit Protection in one step. Restart your PC for Core Isolation changes to take effect.", true, true},
 
     // Maintenance & startup actions

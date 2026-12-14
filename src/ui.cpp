@@ -97,8 +97,10 @@ struct Canvas {
     }
 };
 
-void tip(TextRenderer& renderer, const char* text) {
-    if (!ui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) return;
+void tip(TextRenderer& renderer, const char* text, bool allowDisabled = false) {
+    const ImGuiHoveredFlags flags = ImGuiHoveredFlags_DelayNormal |
+        (allowDisabled ? ImGuiHoveredFlags_AllowWhenDisabled : 0);
+    if (!ui::IsItemHovered(flags)) return;
     const float size = ui::GetFontSize();
     ui::PushStyleVar(ImGuiStyleVar_WindowPadding,ImVec2(.8f*size,.55f*size));
     if (ui::BeginTooltip()) {
@@ -182,12 +184,13 @@ float Dashboard::fade(const char* key, bool active) {
     else animating = true;
     return *value;
 }
-void Dashboard::changeView() {
+void Dashboard::changeView(bool animate) {
     resetScroll = true;
+    showBackToTop = false;
     wheelRemaining = 0;
     expanded.clear();
-    transition = reducedMotion ? 1.f : 0.f;
-    animating |= !reducedMotion;
+    transition = reducedMotion || !animate ? 1.f : 0.f;
+    animating |= transition<1;
 }
 
 float Dashboard::popupIntro() {
@@ -276,7 +279,7 @@ int Dashboard::titlePicker(float width, Picker picker) {
     return next;
 }
 
-void Dashboard::navigation(float sidebar, float height) {
+void Dashboard::navigation(const Results& checks, float sidebar, float height) {
     const auto& pal = palette(lastTheme);
     const Canvas c{lastScale,renderer};
     const bool rail = sidebar < 100, small = height < 640;
@@ -304,27 +307,48 @@ void Dashboard::navigation(float sidebar, float height) {
     c.gradient(pad,position,sidebar-pad*2,step-4,pal.navStart,pal.navEnd,10);
     c.outline(pad,position,sidebar-pad*2,step-4,alpha(pal.accent,.17f),10);
     c.box(pad,position+(step-4-markerH)*.5f,3,markerH,pal.accent,2);
-    const auto navButton = [&](float y, Icon icon, const char* name, bool selected) {
+    // Navigation always shows the size of the destination, independent of local filters.
+    std::array<int,groupNames.size()> groupSizes{};
+    for (const auto& check : checks) ++groupSizes[static_cast<size_t>(check.group)];
+    const auto navButton = [&](float y, Icon icon, const char* name, bool selected, int count = -1) {
         ui::PushID(name);
         const bool clicked = c.button("nav",pad,y,sidebar-pad*2,step-4);
+        const bool focused = ui::IsItemFocused() && ui::GetIO().NavVisible;
         const float hovered = fade("over",ui::IsItemHovered());
         const float mid = y+(step-4)*.5f;
         const float active = fade("selected",selected);
         c.box(pad,y,sidebar-pad*2,step-4,alpha(pal.text,.052f*hovered),9);
-        const float offset = rail ? 0 : 3*hovered*(1-active);
+        if (focused) c.outline(pad,y,sidebar-pad*2,step-4,pal.accent,9);
         const Color fg = mix(mix(pal.muted,pal.text,hovered),pal.navText,active);
-        c.glyph(icon,left+offset,mid,20+hovered,mix(fg,pal.accent,active));
-        if (!rail) c.text(medium,17,60+offset,mid,fg,name,false,sidebar-85);
-        else tip(renderer,name);
+        c.glyph(icon,left,mid,20,mix(fg,pal.accent,active));
+        if (rail) tip(renderer,name);
+        else {
+            // Reserve the count column during loading so the text stays put.
+            // Prefer two lines to shrinking long localized category names.
+            const float labelWidth = sidebar-(count>=0 ? 109 : 83);
+            float size = 17;
+            while (size>15 && c.measure(medium,size,name).x>labelWidth) --size;
+            while (size>12 && c.measure(medium,size,name,labelWidth).y>step-5) --size;
+            const auto wrapped = c.measure(medium,size,name,labelWidth);
+            if (wrapped.y<=step-5) c.wrap(medium,size,56,mid-wrapped.y*.5f,labelWidth,fg,name);
+            else c.text(medium,size,56,mid,fg,name,false,labelWidth);
+            if (count>=0 && !checks.empty()) {
+                char total[12];
+                std::snprintf(total,sizeof total,"%d",count);
+                c.box(sidebar-46,mid-11,25,22,alpha(pal.accent,.07f+.10f*active),6);
+                c.text(medium,15,sidebar-34,mid,mix(pal.muted,pal.navText,active),total,true);
+            }
+        }
         ui::PopID();
         return clicked;
     };
     for (int i=0;i<=static_cast<int>(groupNames.size());++i) {
         const float y = navY(i);
-        if (i==1 && !rail) c.text(medium,12,27,y-(small ? 14.f : 21.f),pal.subtle,"C A T E G O R I E S");
+        if (i==1 && !rail) c.text(medium,13,27,y-(small ? 14.f : 21.f),pal.muted,"C A T E G O R I E S");
         const auto group = i==0 ? std::optional<Group>{} : std::optional{static_cast<Group>(i-1)};
         const char* name = i==0 ? "Overview" : groupNames[i-1];
-        if (navButton(y,static_cast<Icon>(i),name,!runtimes && group==filter.group)) {
+        if (navButton(y,static_cast<Icon>(i),name,!runtimes && group==filter.group,
+                      i ? groupSizes[i-1] : static_cast<int>(checks.size()))) {
             pulse = true;
             runtimes.reset();
             filter = {};
@@ -356,7 +380,7 @@ void Dashboard::navigation(float sidebar, float height) {
     } else tip(renderer,"Open Windows Security");
     const float foot = height-(small ? 24.f : 36.f);
     c.glyph(Icon::Lock,left,foot,17,pal.subtle);
-    if (!rail) c.text(regular,14,58,foot,pal.subtle,"Local controls");
+    if (!rail) c.text(regular,15,58,foot,pal.muted,"Local controls",false,sidebar-78);
     ui::SetCursorScreenPos(c.p(12,foot-16));
     ui::Dummy(c.p(sidebar-24,32));
     tip(renderer,"Checks are read-only. Each protection change needs your confirmation.");
@@ -381,39 +405,49 @@ void Dashboard::summary(const Results& checks, float x, float y, float w, float 
         c.dl->AddRectFilledMultiColor(c.p(left+span,y+h-2),c.p(left+span*2,y+h),pal.accent,clear,clear,pal.accent);
     }
     const float start = x+h*1.47f;
-    const float span = (x+w-start-8)*.25f;
-    const bool tight = span < 116;
-    const float trackPad = span*.15f;
-    const float trackWidth = 4*span-2*trackPad;
-    const float trackY = y+h-(h>120 ? 20.f : full ? 15.f : 9.f);
-    const float trackH = full ? 4.f : 3.f;
+    const float span = (x+w-start-(full ? 12 : 7))*.25f;
+    const float gapX = full ? 4.f : 3.f;
+    const float tileY = y+(h>120 ? 14 : full ? 10 : 6);
+    const float tileHeight = h-(h>120 ? 54 : full ? 35 : 22);
+    const float trackY = y+h-(h>120 ? 22.f : full ? 14.f : 9.f);
+    const float trackH = full ? 5.f : 3.f;
+    float trackX = start+gapX;
+    if (h>120) {
+        c.glyph(Icon::Funnel,trackX+8,trackY+2,15,pal.detail);
+        c.text(medium,14,trackX+22,trackY+2,pal.detail,"Filter by status");
+        trackX += 36+c.measure(medium,14,"Filter by status").x;
+    }
+    const float trackWidth = start+span*4-gapX-trackX;
     const int countAll = totals[0]+totals[1]+totals[2]+totals[3];
-    const float tileHeight = trackY-y-(full ? 17.f : 10.f);
-    if (!countAll) c.box(start+trackPad,trackY,trackWidth,trackH,alpha(pal.text,.10f),2);
+    if (!countAll) c.box(trackX,trackY,trackWidth,trackH,alpha(pal.text,.10f),2);
     int cumulative = 0;
-    float edge = start+trackPad;
+    float edge = trackX;
     for (int i=0; i<4; ++i) {
         ui::PushID(80+i);
         const float pos = start+i*span, mid = pos+span*.5f;
         const Color color = pal.status[i];
-        if (i>0) c.box(pos,y+h*.22f,1,h*.43f,pal.divider);
-        if (c.button("filter",pos+3,y+7,span-6,h-14)) {
+        const float left = pos+gapX, width = span-2*gapX;
+        if (c.button("filter",left,tileY,width,tileHeight)) {
             filter.status = filter.status==i ? -1 : i;
             changeView();
         }
-        tip(renderer,explanations[i]);
+        const bool focused = ui::IsItemFocused() && ui::GetIO().NavVisible;
         const bool selected = filter.status == i;
         const float hover = fade("hover",ui::IsItemHovered());
         const float emphasis = fade("selected",selected);
-        c.box(pos+4,y+(full ? 9 : 5),span-8,tileHeight,alpha(color,.095f*emphasis+.052f*hover),9);
-        c.outline(pos+4,y+(full ? 9 : 5),span-8,tileHeight,alpha(color,.50f*emphasis+.08f*hover),9);
+        tip(renderer,explanations[i]);
+        c.box(left,tileY,width,tileHeight,alpha(pal.surface,pal.light ? .65f : .54f),9);
+        c.box(left,tileY,width,tileHeight,alpha(color,.035f+.07f*emphasis+.04f*hover),9);
+        c.outline(left,tileY,width,tileHeight,alpha(color,.19f+.61f*emphasis+.20f*hover),9);
+        if (focused) c.outline(left-2,tileY-2,width+4,tileHeight+4,pal.text,10);
+        if (selected) c.glyph(Icon::Close,left+width-12,tileY+12,14,color);
         // Animate only the boundaries. Counts always show the actual reading.
         cumulative += totals[i];
         auto& portion = fractions[i];
         const float ratio = countAll ? float(cumulative)/countAll : 0;
         animating |= portion.advance(ratio,ui::GetIO().DeltaTime,.3f,reducedMotion);
-        const float right = start+trackPad+portion.value()*trackWidth;
-        const float gap = edge>start+trackPad ? 3.f : 0.f;
+        const float right = trackX+portion.value()*trackWidth;
+        const float gap = edge>trackX ? 3.f : 0.f;
         if (right-edge>gap+1) {
             const float opacity = .88f+.12f*hover-.58f*(filter.status>=0 && !selected);
             c.box(edge+gap,trackY,right-edge-gap,trackH,alpha(color,opacity),trackH*.5f);
@@ -423,39 +457,49 @@ void Dashboard::summary(const Results& checks, float x, float y, float w, float 
         char count[16];
         if (running && checks.empty()) std::snprintf(count,sizeof count,"–");
         else std::snprintf(count,sizeof count,"%d",totals[i]);
-        const float number = h>120 ? 39.f : full ? 34.f : 26.f;
-        const float label = c.fit(medium,tight ? 15.f : 17.f,statusNames[i],span-33);
-        const float cy = y+h*.5f-(full ? 8 : 4)-hover*1.5f;
-        if (full) {
-            c.text(bold,number,mid,cy-(h>120 ? 12 : 10),mix(pal.text,color,.65f*emphasis),count,true);
-            const float labelWidth = c.measure(medium,label,statusNames[i]).x;
-            const float captionY = cy+(h>120 ? 21.f : 18.f);
-            c.glyph(symbol,mid-labelWidth*.5f-4,captionY,tight ? 15.f : 18.f,color);
-            c.text(medium,label,mid-labelWidth*.5f+11,captionY,color,statusNames[i]);
-        } else {
-            c.glyph(symbol,mid-15,cy-9,16,color);
-            c.text(bold,number,mid+10,cy-10,pal.text,count,true);
-            c.text(medium,16,mid,cy+14,color,statusNames[i],true,span-15);
-        }
+        const float number = h>120 ? 36.f : full ? 32.f : 24.f;
+        const float cy = tileY+tileHeight*.5f;
+        const float countY = cy-(full ? 11 : 10);
+        const float numWidth = c.measure(bold,number,count).x;
+        const float iconSize = full ? 20.f : 16.f;
+        const float offset = (iconSize+7)*.5f;
+        c.glyph(symbol,mid-numWidth*.5f-3,countY+1,iconSize,color);
+        c.text(bold,number,mid+offset,countY,mix(pal.text,color,emphasis),count,true);
+        c.text(medium,full ? 17.f : 16.f,mid,cy+(h>120 ? 19 : full ? 16 : 12),color,statusNames[i],true,width-8);
         ui::PopID();
     }
 }
 
-void Dashboard::list(const Results& checks, float x, float y, float w, float h, bool running) {
+void Dashboard::search(float sx, float y, float searchWidth) {
     const auto& pal = palette(lastTheme);
     const Canvas base{lastScale,renderer};
-    const float searchWidth = std::min(266.f,w*.47f);
-    const float sx = x+w-searchWidth;
-    // Activate the input directly even when keyboard focus is inside the results child.
-    if (pending == Action::None)
-        ui::SetNextItemShortcut(ImGuiMod_Ctrl | ImGuiKey_F, ImGuiInputFlags_RouteGlobal);
-    base.box(sx,y,searchWidth,36,pal.surface,8);
+    const float right = sx+searchWidth;
+    const auto id = ui::GetID("##search");
+    const bool available = pending==Action::None && !ui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopup);
+    const bool inside = available && ui::IsWindowHovered() &&
+        ui::IsMouseHoveringRect(base.p(sx,y-2),base.p(right-(*filter.query ? 31 : 0),y+38));
+    // Keep the native text cursor and IME editing area between the two icons.
+    // The surrounding padding and shortcut hint also belong to the field.
+    if (inside) {
+        ui::SetMouseCursor(ImGuiMouseCursor_TextInput);
+        if (ui::IsMouseClicked(0) &&
+            !ui::IsMouseHoveringRect(base.p(sx+29,y+2),base.p(right-31,y+34)))
+            ui::ActivateItemByID(id);
+    }
+    if (available) {
+        constexpr auto find = ImGuiMod_Ctrl | ImGuiKey_F;
+        if (ui::GetActiveID()!=id) ui::SetNextItemShortcut(find,ImGuiInputFlags_RouteGlobal);
+        else if (ui::Shortcut(find,ImGuiInputFlags_RouteGlobal,id)) {
+            if (auto* edit = ui::GetInputTextState(id)) edit->SelectAll();
+        }
+    }
+    base.box(sx,y-2,searchWidth,40,pal.surface,9);
     ui::SetCursorScreenPos(base.p(sx+29,y+2));
     ui::SetNextItemWidth((searchWidth-60)*base.s);
     ui::PushFont(regular,18);
     const float fontSize = ui::GetFontSize();
     if (ui::InputText("##search",filter.query,sizeof filter.query,ImGuiInputTextFlags_EscapeClearsAll))
-        changeView();
+        changeView(false);
     ui::PopFont();
     const bool inputActive = ui::IsItemActive();
     if (!*filter.query && !inputActive)
@@ -496,65 +540,137 @@ void Dashboard::list(const Results& checks, float x, float y, float w, float h, 
         if (state) base.dl->AddLine({origin.x+cursor,origin.y-10*base.s},{origin.x+cursor,origin.y+10*base.s},pal.text);
         base.dl->PopClipRect();
     }
-    const float focus = fade("searchFocus",inputActive);
-    const float over = fade("searchOver",ui::IsItemHovered());
+    const float focus = fade("searchFocus",inputActive || (ui::IsItemFocused() && ui::GetIO().NavVisible));
+    const float over = fade("searchOver",inside);
     base.glyph(Icon::Search,sx+18,y+18,18,mix(pal.muted,pal.accent,focus));
-    base.outline(sx-2,y-2,searchWidth+4,40,alpha(pal.accent,.12f*focus),10);
-    base.outline(sx,y,searchWidth,36,mix(pal.border,pal.accent,focus+(1-focus)*over*.24f),8);
+    base.outline(sx-2,y-4,searchWidth+4,44,alpha(pal.accent,.22f*focus),11);
+    base.outline(sx,y-2,searchWidth,40,mix(pal.border,pal.accent,focus+(1-focus)*(.13f+over*.35f)),9);
     if (*filter.query) {
-        if (base.button("resetSearch",x+w-31,y,31,36)) {
+        if (base.button("resetSearch",right-31,y,31,36)) {
+            filter.query[0] = 0;
+            changeView(false);
+            ui::ActivateItemByID(id);
+        }
+        const float hot = fade("clearSearch",ui::IsItemHovered());
+        base.box(right-30,y+6,24,24,alpha(pal.accent,.06f+.12f*hot),6);
+        base.glyph(Icon::Close,right-18,y+18,16,mix(pal.muted,pal.text,hot));
+        tip(renderer,"Clear search");
+    } else if (!inputActive) {
+        base.box(right-59,y+7,49,22,alpha(pal.text,.04f),5);
+        base.outline(right-59,y+7,49,22,alpha(pal.text,.12f),5);
+        base.text(medium,14,right-34,y+18,pal.muted,"Ctrl+F",true);
+    }
+}
+
+void Dashboard::emptyResults(const Results& checks, float x, float center, float w, bool running) {
+    const auto& pal = palette(lastTheme);
+    const Canvas c{lastScale,renderer};
+    const float mid = x+w*.5f;
+    const bool searching = !filter.searchText().empty();
+    const bool filtered = searching || filter.status>=0;
+    const auto title = running ? "Checking Windows settings…" :
+                       filtered ? "No matching checks" : "No checks available";
+    c.box(mid-23,center-68,46,46,alpha(pal.accent,.10f),14);
+    c.glyph(running ? Icon::Refresh : filtered ? Icon::Search : Icon::Info,mid,center-45,24,pal.accent);
+    c.text(medium,21,mid,center,pal.text,title,true,w-40);
+    if (running) return;
+
+    // Offer a wider search only if it will actually yield results. Keep the
+    // query and status intact so users don't have to recreate their search.
+    auto all = filter;
+    all.group.reset();
+    const bool more = searching && filter.group && std::ranges::any_of(checks,
+        [&](const Check& row) { return matches(all,row,language); });
+    const auto button = [&](const char* label, float left, float width, Icon icon) {
+        ui::PushID(label);
+        const bool clicked = c.button("emptyAction",left,center+17,width,38);
+        const float hot = fade("hover",ui::IsItemHovered());
+        const bool focused = ui::IsItemFocused() && ui::GetIO().NavVisible;
+        c.box(left,center+17,width,38,alpha(pal.accent,.09f+.1f*hot),8);
+        c.outline(left,center+17,width,38,focused ? pal.accent : alpha(pal.accent,.28f+.3f*hot),8);
+        c.glyph(icon,left+20,center+36,16,pal.accent);
+        c.text(medium,16,left+36,center+36,pal.accent,label,false,width-48);
+        ui::PopID();
+        return clicked;
+    };
+    const auto label = filtered ? "Clear filters" : "Run checks";
+    const float firstW = c.measure(medium,16,label).x+52;
+    const float moreW = more ? std::min(w-firstW-30,c.measure(medium,16,"Search all categories").x+52) : 0;
+    const float left = mid-(firstW+moreW+(more ? 12 : 0))*.5f;
+    if (button(label,left,firstW,filtered ? Icon::Close : Icon::Refresh)) {
+        if (filtered) {
+            filter.status = -1;
             filter.query[0] = 0;
             changeView();
+        } else if (pending==Action::None) {
+            status.clear();
+            refresh = true;
         }
-        base.glyph(Icon::Close,x+w-16,y+18,14,ui::IsItemHovered() ? pal.text : pal.muted);
-    } else if (!inputActive) {
-        base.box(x+w-56,y+8,47,20,alpha(pal.text,.04f),5);
-        base.outline(x+w-56,y+8,47,20,alpha(pal.text,.09f),5);
-        base.text(medium,13,x+w-32,y+18,pal.muted,"Ctrl+F",true);
     }
+    if (more && button("Search all categories",left+firstW+12,moreW,Icon::Search)) {
+        filter = all;
+        changeView();
+    }
+}
+
+void Dashboard::list(const Results& checks, float x, float y, float w, float h, bool running) {
+    const auto& pal = palette(lastTheme);
+    const Canvas base{lastScale,renderer};
+    const float searchWidth = std::clamp(w*.4f,266.f,320.f);
+    const float sx = x+w-searchWidth;
+    search(sx,y,searchWidth);
     visibleRows.clear();
     visibleRows.reserve(checks.size());
-    for (const auto& row : checks)
+    int total = 0;
+    for (const auto& row : checks) {
+        if (!filter.inGroup(row)) continue;
+        ++total;
         if (matches(filter,row,language)) visibleRows.push_back(&row);
+    }
     const int count = static_cast<int>(visibleRows.size());
     const bool selected = filter.status>=0;
-    const char* label = selected ? statusNames[filter.status] : filter.query[0] ? "Results" : filter.group ? "Checks" : "All checks";
-    const float labelSize = base.fit(medium,21,label,sx-x-(selected ? 90 : 60));
+    const bool filtered = selected || !filter.searchText().empty();
+    const char* label = filtered ? "Results" : filter.group ? "Checks" : "All checks";
+    char n[32];
+    if (running && checks.empty()) std::snprintf(n,sizeof n,"–");
+    else if (filtered) std::snprintf(n,sizeof n,"%d / %d",count,total);
+    else std::snprintf(n,sizeof n,"%d",count);
+    const float badgeW = std::max(32.f,base.measure(medium,15,n).x+18);
+    // Reserve space for Back to top even while it's hidden. Scrolling must
+    // never move the filter or resize the heading under the pointer.
+    const float room = sx-x-58;
+    const float statusW = selected ? base.measure(medium,15,statusNames[filter.status]).x+45 : 0;
+    const float labelSize = base.fit(medium,22,label,room-badgeW-statusW-(selected ? 23 : 11));
     base.text(medium,labelSize,x,y+18,pal.text,label);
     const float badgeX = x+base.measure(medium,labelSize,label).x+11;
-    char n[12];
-    std::snprintf(n,sizeof n,"%d",count);
-    const Color countColor = selected ? pal.status[filter.status] : pal.accent;
-    base.box(badgeX,y+7,32,23,alpha(countColor,.135f),7);
-    base.text(medium,15,badgeX+16,y+18,countColor,running && checks.empty() ? "–" : n,true);
+    base.box(badgeX,y+6,badgeW,24,alpha(pal.accent,.135f),7);
+    base.text(medium,15,badgeX+badgeW*.5f,y+18,pal.accent,n,true);
     if (selected) {
-        if (base.button("resetStatus",badgeX+37,y+1,35,34)) {
+        const char* name = statusNames[filter.status];
+        const auto tint = pal.status[filter.status];
+        const float left = badgeX+badgeW+12;
+        const float width = std::min(x+room-left,statusW);
+        if (base.button("resetStatus",left,y,width,36)) {
             filter.status = -1;
             changeView();
         }
-        base.glyph(Icon::Close,badgeX+55,y+18,15,ui::IsItemHovered() ? pal.text : pal.muted);
+        const float hot = fade("clearStatus",ui::IsItemHovered());
+        const bool focused = ui::IsItemFocused() && ui::GetIO().NavVisible;
+        base.box(left,y+3,width,30,alpha(tint,.09f+.06f*hot),8);
+        base.outline(left,y+3,width,30,focused ? pal.text : alpha(tint,.3f+hot*.3f),8);
+        base.text(medium,15,left+11,y+18,tint,name,false,width-41);
+        base.glyph(Icon::Close,left+width-16,y+18,15,tint);
         tip(renderer,"Clear status filter");
     }
-    const Action bulk = bulkDisableAction(filter.group,checks);
-    if (bulk != Action::None) {
-        const auto* bulkSpec = spec(bulk);
-        const float minLeft = selected ? badgeX+78 : badgeX+44;
-        const float bulkW = std::max(114.f,base.measure(medium,15,bulkSpec->button).x+44);
-        const float bx = sx-bulkW-10;
-        if (bx >= minLeft) {
-            ui::BeginDisabled(running);
-            if (base.button("disableAll",bx,y,bulkW,36)) pending = bulk;
-            const float hot = fade("disableAllOver",ui::IsItemHovered());
-            const bool keyFocus = ui::IsItemFocused() && ui::GetIO().NavVisible;
-            const Color tint = running ? pal.subtle : pal.danger;
-            base.box(bx,y,bulkW,36,alpha(tint,running ? .06f : .14f+.12f*hot),8);
-            base.outline(bx,y,bulkW,36,keyFocus ? pal.text : alpha(tint,.40f+.35f*hot),8);
-            base.glyph(Icon::Alert,bx+16,y+18,15,tint);
-            base.text(medium,15,bx+32,y+18,running ? pal.subtle : mix(pal.danger,pal.text,pal.light ? .0f : .35f+.30f*hot),
-                      bulkSpec->button,false,bulkW-42);
-            tip(renderer,bulkSpec->description);
-            ui::EndDisabled();
+    if (showBackToTop) {
+        if (base.button("backToTop",sx-46,y,36,36)) {
+            resetScroll = true;
+            wheelRemaining = 0;
         }
+        const float hot = fade("topOver",ui::IsItemHovered());
+        base.box(sx-46,y,36,36,alpha(pal.accent,.08f+hot*.10f),8);
+        base.glyph(Icon::Top,sx-28,y+18,18,pal.accent);
+        tip(renderer,"Back to top");
     }
     const float top = y+49;
     const float area = h-49;
@@ -564,6 +680,7 @@ void Dashboard::list(const Results& checks, float x, float y, float w, float h, 
     if (ui::BeginChild("results",base.p(w+13,std::max(area,30.f)),ImGuiChildFlags_NavFlattened,
                        ImGuiWindowFlags_NoScrollWithMouse)) {
         const Canvas c{lastScale,renderer};
+        showBackToTop = ui::GetScrollY()>48*c.s;
         // Wheel and trackpad motion decelerate independently of frame rate.
         // A mouse click or scrollbar drag always takes precedence.
         const auto& io = ui::GetIO();
@@ -594,17 +711,7 @@ void Dashboard::list(const Results& checks, float x, float y, float w, float h, 
                 c.box(x+w-122,yy+14,76,21,ink,12);
             }
         } else if (!count) {
-            const float center = yy + std::min(area*.46f,126.f);
-            c.glyph(running ? Icon::Refresh : Icon::Search,x+w*.5f,center-31,26,pal.accent);
-            c.text(medium,19,x+w*.5f,center,pal.text,running ? "Checking Windows settings…" : "No matching checks",true);
-            if (!running) {
-                if (c.button("reset",x+w*.5f-75,center+15,150,34)) {
-                    filter.status = -1;
-                    filter.query[0] = 0;
-                    changeView();
-                }
-                c.text(medium,16,x+w*.5f,center+31,pal.accent,"Clear filters",true);
-            }
+            emptyResults(checks,x,yy+std::min(area*.46f,126.f),w,running);
         }
         constexpr float toggleWidth = 54.f;
         std::array<int,groupNames.size()> remaining{};
@@ -625,10 +732,37 @@ void Dashboard::list(const Results& checks, float x, float y, float w, float h, 
             const bool last = --remaining[group] == 0;
             const int rowStart = c.dl->VtxBuffer.Size;
             if (first && !filter.group) {
+                const auto groupEnum = static_cast<Group>(group);
+                const bool showSectionBulk = groupEnum != Group::Device && !filtered;
+                const float btnW = showSectionBulk ? std::max(106.f,c.measure(medium,14,"Turn all off").x+36.f) : 0.f;
+                const float btnX = x+w-btnW;
+                const float maxLabelW = showSectionBulk ? std::max(40.f,btnX-14-(x+31)) : w-31;
+                const float sectionSize = c.fit(medium,17,groupNames[group],maxLabelW);
                 c.glyph(static_cast<Icon>(group+1),x+12,yy+19,20,pal.accent);
-                c.text(medium,17,x+31,yy+19,pal.detail,groupNames[group]);
-                const float labelEnd = 31+c.measure(medium,17,groupNames[group]).x;
-                c.box(x+labelEnd+15,yy+19,w-labelEnd-15,1,alpha(pal.border,.80f));
+                c.text(medium,sectionSize,x+31,yy+19,pal.detail,groupNames[group]);
+                const float labelEnd = 31+c.measure(medium,sectionSize,groupNames[group]).x;
+                if (showSectionBulk) {
+                    const Action sectionBulk = bulkDisableAction(groupEnum,checks);
+                    const bool canDisable = sectionBulk != Action::None && !running && pending==Action::None;
+                    const float lineW = std::max(0.f,btnX-14-(x+labelEnd+15));
+                    if (lineW > 4.f) c.box(x+labelEnd+15,yy+19,lineW,1,alpha(pal.border,.80f));
+                    ui::PushID(500+group);
+                    ui::BeginDisabled(!canDisable);
+                    if (c.button("sectionDisableAll",btnX,yy+6,btnW,26) && canDisable) pending = sectionBulk;
+                    const float hot = fade("sectionOver",canDisable && ui::IsItemHovered());
+                    const bool keyFocus = canDisable && ui::IsItemFocused() && ui::GetIO().NavVisible;
+                    const Color tint = canDisable ? mix(pal.danger,pal.text,pal.light ? .26f : .54f) : pal.subtle;
+                    c.box(btnX,yy+6,btnW,26,alpha(pal.danger,canDisable ? .06f+.08f*hot : 0),7);
+                    c.outline(btnX,yy+6,btnW,26,keyFocus ? pal.text : alpha(tint,.35f+.32f*hot),7);
+                    c.glyph(Icon::Alert,btnX+14,yy+19,13,tint);
+                    c.text(medium,14,btnX+28,yy+19,tint,"Turn all off",false,btnW-36);
+                    tip(renderer,sectionBulk != Action::None ? spec(sectionBulk)->description :
+                        "All supported protections in this category are already off.",true);
+                    ui::EndDisabled();
+                    ui::PopID();
+                } else {
+                    c.box(x+labelEnd+15,yy+19,w-labelEnd-15,1,alpha(pal.border,.80f));
+                }
                 yy+=40;
             }
             ui::PushID(row.title.c_str());
@@ -659,6 +793,7 @@ void Dashboard::list(const Results& checks, float x, float y, float w, float h, 
             const float hover = fade("hover",hovered);
             // Reversing mid-click retraces the same curve without a jump.
             auto& slide = *ui::GetStateStorage()->GetFloatRef(ui::GetID("slide"),0.f);
+            const bool opening = open && slide<1;
             const float step = reducedMotion ? 1.f : std::min(io.DeltaTime,.045f)/.215f;
             slide = std::clamp(slide+(open ? step : -step),0.f,1.f);
             const float arrow = slide*slide*(3-2*slide);
@@ -771,9 +906,13 @@ void Dashboard::list(const Results& checks, float x, float y, float w, float h, 
                     if (firmwareRow(row)) link(Page::Recovery,next);
                 }
                 c.dl->PopClipRect();
-                // Follow only the expanding edge, then return control to the user.
-                if (open && (clicked || arrow<1) && yy>top && yy+rowH+extra>top+area)
-                    ui::SetScrollY(ui::GetScrollY()+std::min(yy-top,yy+rowH+extra+9-top-area)*c.s);
+                // A preceding row can collapse above the viewport while this one
+                // opens. Keep the new heading in view, including the final frame.
+                if (opening && wheelRemaining==0 && io.MouseWheel==0 && !io.MouseDown[0]) {
+                    const float overflow = std::max(0.f,yy+rowH+extra+9-top-area);
+                    const float delta = std::min(yy-top,overflow);
+                    if (std::abs(delta)*c.s>=1) ui::SetScrollY(ui::GetScrollY()+delta*c.s);
+                }
             }
             if (transition<1) {
                 const float delay = std::min(ordinal,6)*.052f;
@@ -1187,7 +1326,7 @@ void Dashboard::draw(const Results& checks, bool running, const char* stamp, flo
         ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoScrollWithMouse);
     const Canvas c{scale,renderer};
     renderer.begin(language,medium,bold);
-    navigation(side,height);
+    navigation(checks,side,height);
     const auto nextTheme = static_cast<Theme>(titlePicker(width,Picker::Theme));
     const auto nextLanguage = static_cast<Language>(titlePicker(width,Picker::Language));
     const auto endDashboard = [&] {
@@ -1220,11 +1359,17 @@ void Dashboard::draw(const Results& checks, bool running, const char* stamp, flo
         ui::PopID();
     }
     const float titleY = small ? 62.f : 78.f;
+    const float bw = 147, bh = 42, bx = x+w-bw, by = titleY-9;
+    const float offW = 148, offX = bx-offW-16;
+    // A bulk change would include readings hidden by a status filter or search.
+    const bool hasBulkSpace = !runtimes && filter.group!=Group::Device;
+    const bool showTurnAllOff = hasBulkSpace && !checks.empty() && filter.status<0 && filter.searchText().empty();
+    const float headingWidth = hasBulkSpace ? offX-x-16 : w-195;
     const char* title = runtimes ? "Visual C++ & DirectX" :
                         filter.group ? groupNames[static_cast<int>(*filter.group)] : "Security overview";
-    c.text(bold,small ? 29.f : 34.f,x,titleY,pal.text,title,false,w-195);
+    c.text(bold,small ? 29.f : 34.f,x,titleY,pal.text,title,false,headingWidth);
     const float subY = titleY+(small ? 27.f : 33.f);
-    const float sy = subY+(small ? 21.f : 29.f);
+    float sy = subY+(small ? 21.f : 29.f);
 #ifndef SHADOWS_CHECKS_ONLY
     if (runtimes) {
         runtimePage(x,sy,w,height-sy,titleY,subY);
@@ -1234,14 +1379,21 @@ void Dashboard::draw(const Results& checks, bool running, const char* stamp, flo
 #endif
     if (status.phase!=Phase::Idle) {
         const auto color = status.busy() ? pal.accent : status.phase==Phase::Confirmed ? pal.status[0] : pal.status[1];
+        const auto* message = status.message.c_str();
+        const float textW = c.measure(regular,16,message).x;
+        const bool multiline = textW+66>headingWidth;
+        const float messageY = multiline ? by+bh+20 : subY;
+        if (multiline) {
+            const float messageHeight = c.measure(regular,16,message,w-66).y;
+            c.wrap(regular,16,x+23,messageY-9,w-66,color,message);
+            sy = messageY+messageHeight+6;
+        } else c.text(regular,16,x+23,messageY,color,message);
         c.glyph(status.busy() ? Icon::Clock : status.phase==Phase::Confirmed ? Icon::Check : Icon::Alert,
-                x+8,subY,16,color);
-        const float statusSize = c.fit(regular,16,status.message.c_str(),w-220);
-        c.text(regular,statusSize,x+23,subY,color,status.message.c_str());
+                x+8,messageY,16,color);
         if (!status.busy()) {
-            const float closeX = x+29+c.measure(regular,statusSize,status.message.c_str()).x;
-            if (c.button("dismiss",closeX,subY-12,24,24)) status.clear();
-            c.glyph(Icon::Close,closeX+12,subY,14,ui::IsItemHovered() ? pal.text : pal.muted);
+            const float closeX = x+30+std::min(textW,w-66);
+            if (c.button("dismiss",closeX,messageY-15,30,30)) status.clear();
+            c.glyph(Icon::Close,closeX+15,messageY,16,ui::IsItemHovered() ? pal.text : pal.muted);
         }
     } else {
         const float done = reducedMotion ? 0.f : std::min(finished*4.f,1.f);
@@ -1249,11 +1401,29 @@ void Dashboard::draw(const Results& checks, bool running, const char* stamp, flo
         if (burst>0 && burst<1)
             c.dl->AddCircle(c.p(x+8,subY),(8+9*burst)*scale,alpha(pal.status[0],.7f*(1-burst)),32,1.4f*scale);
         c.glyph(done>0 ? Icon::Check : Icon::Clock,x+8,subY,16,mix(pal.muted,pal.status[0],done));
-        const auto subtitle = running && !*stamp ? translate(language,"Checking this PC…") :
+        const auto subtitle = !*stamp ? translate(language,running ? "Checking this PC…" : "No checks available") :
             formatLabel(language,running ? "Refreshing  ·  Last checked at {0}" : "Last checked at {0}",{stamp});
-        c.text(regular,16,x+23,subY,pal.muted,subtitle.c_str(),false,w-195);
+        c.text(regular,16,x+23,subY,pal.muted,subtitle.c_str(),false,headingWidth-23);
     }
-    const float bw = 147, bh = 42, bx = x+w-bw, by = titleY-9;
+    if (showTurnAllOff) {
+        const Action headerBulk = bulkDisableAction(filter.group,checks);
+        const bool canDisable = headerBulk != Action::None && !running && pending==Action::None;
+        ui::BeginDisabled(!canDisable);
+        if (c.button("turnAllOff",offX,by,offW,bh) && canDisable) pending = headerBulk;
+        const float offHover = fade("turnAllOffOver",canDisable && ui::IsItemHovered());
+        const bool offFocus = canDisable && ui::IsItemFocused() && io.NavVisible;
+        // Reserve the filled primary style for the read-only refresh.
+        const Color warning = canDisable ? mix(pal.danger,pal.text,pal.light ? .26f : .54f) : pal.subtle;
+        c.box(offX,by,offW,bh,alpha(pal.danger,canDisable ? .06f+.08f*offHover : 0),10);
+        c.outline(offX,by,offW,bh,offFocus ? pal.text : alpha(warning,.35f+.32f*offHover),10);
+        const float size = c.fit(medium,16,"Turn all off",offW-44);
+        const float labelX = offX+(offW+26-c.measure(medium,size,"Turn all off").x)*.5f;
+        c.glyph(Icon::Alert,labelX-18,by+21,17,warning);
+        c.text(medium,size,labelX,by+21,warning,"Turn all off");
+        tip(renderer,headerBulk != Action::None ? spec(headerBulk)->description :
+            "All supported protections in this view are already off.",true);
+        ui::EndDisabled();
+    }
     // Register every frame so F5 works immediately on completion. A shortcut
     // becomes routable on the frame after ImGui first sees it.
     const bool refreshKey = ui::Shortcut(ImGuiKey_F5,ImGuiInputFlags_RouteGlobal);
@@ -1275,9 +1445,11 @@ void Dashboard::draw(const Results& checks, bool running, const char* stamp, flo
     c.outline(bx+inset,top,bw-inset*2,bh-inset,keyFocus ? pal.onPrimary : alpha(pal.onPrimary,.22f),10);
     animating |= spinner.advance(running,false,io.DeltaTime,reducedMotion);
     const float spin = reducedMotion ? 0.f : spinner.phase()+hover*.6f;
-    c.glyph(Icon::Refresh,bx+25,top+21,18,pal.onPrimary,spin);
-    c.text(medium,17,bx+44,top+21,pal.onPrimary,status.phase==Phase::Applying ? "Working…" :
-           running ? "Checking…" : "Run checks",false,bw-53);
+    const char* caption = status.phase==Phase::Applying ? "Working…" : running ? "Checking…" : "Run checks";
+    const float size = c.fit(medium,17,caption,bw-46);
+    const float labelX = bx+(bw+28-c.measure(medium,size,caption).x)*.5f;
+    c.glyph(Icon::Refresh,labelX-19,top+21,18,pal.onPrimary,spin);
+    c.text(medium,size,labelX,top+21,pal.onPrimary,caption);
     tip(renderer,"Check again (F5)");
     ui::EndDisabled();
     const float sh = small || w<580 ? 74.f : (height<720 ? 109.f : 136.f);

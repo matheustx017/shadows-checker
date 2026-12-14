@@ -152,10 +152,22 @@ void exercise(float scale) {
     check(ui.pending==Action::DisableCfg && ui.requested==Action::None,"Exploit protection toggle did not request disable");
     press(ImGuiKey_Escape);
 
-    // Overview "Turn off all" bulk button in the results header bar
-    click(755,318);
+    // Bulk changes must not include results hidden by search or a status filter.
+    ui.filter.status = 0;
     frame(3);
-    check(ui.pending==Action::DisableAllProtections && ui.requested==Action::None,"Bulk Turn off all button missed");
+    click(855,90);
+    click(1035,368);
+    check(ui.pending==Action::None && ui.requested==Action::None,"Bulk change offered in filtered results");
+    ui.filter = {{},-1,"CFG"};
+    frame(3);
+    click(855,90);
+    click(1035,368);
+    check(ui.pending==Action::None && ui.requested==Action::None,"Bulk change offered in search results");
+    ui.filter = {};
+    frame(3);
+    click(855,90);
+    frame(3);
+    check(ui.pending==Action::DisableAllProtections && ui.requested==Action::None,"Bulk Turn all off button missed");
     press(ImGuiKey_RightArrow);
     frame(2);
     io.AddKeyEvent(ImGuiKey_Enter,true);
@@ -163,6 +175,38 @@ void exercise(float scale) {
     check(ui.requested==Action::DisableAllProtections && ui.pending==Action::None,"Bulk confirmation failed");
     io.AddKeyEvent(ImGuiKey_Enter,false);
     frame();
+
+    // Per-section "Turn all off" button inside Overview
+    click(1035,368);
+    frame(3);
+    check(ui.pending==Action::DisableAllExploit && ui.requested==Action::None,"Section Turn all off button missed");
+    press(ImGuiKey_Escape);
+    check(ui.pending==Action::None,"Section Turn all off cancel failed");
+
+    // Category view header "Turn all off" button
+    ui.filter.group = Group::Exploit;
+    frame(3);
+    click(855,90);
+    frame(3);
+    check(ui.pending==Action::DisableAllExploit && ui.requested==Action::None,"Category header Turn all off button missed");
+    press(ImGuiKey_Escape);
+
+    // Disabled state when all protections are already off
+    ui.filter = {};
+    rows[0].state = State::Off;
+    rows[0].value = "Off";
+    frame(3);
+    click(855,90);
+    click(1035,368);
+    check(ui.pending==Action::None && ui.requested==Action::None,"Already-off bulk button must stay disabled");
+
+    // Device category must never offer Turn all off
+    ui.filter.group = Group::Device;
+    rows = {{Group::Device,"Secure Boot",State::On,"On","Firmware.","Example"}};
+    frame(3);
+    click(855,90);
+    check(ui.pending==Action::None && ui.requested==Action::None,"Device category must not offer Turn all off");
+    ui.filter = {};
 
     // Defender disable with Tamper protection On shows warning and Windows Security shortcut
     rows = {

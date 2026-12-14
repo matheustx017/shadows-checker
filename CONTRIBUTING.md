@@ -37,6 +37,10 @@ For interface changes, render a preview with sample readings and inspect `build\
 ```powershell
 cmake --build build --config Release --target test_preview
 .\build\Release\test_preview.exe build\preview.bmp 1400 978 1.25 0 1
+.\build\Release\test_preview.exe build\filtered.bmp 1140 780 1.5 0 filtered pt-BR light
+.\build\Release\test_preview.exe build\search.bmp 900 520 1 3 search es sand
+.\build\Release\test_preview.exe build\loading.bmp 1120 760 1 0 loading
+.\build\Release\test_preview.exe build\empty.bmp 760 520 1 0 empty
 .\build\Release\test_preview.exe build\controls.bmp 1120 890 1 3 0
 .\build\Release\test_preview.exe build\confirmation.bmp 1120 860 1 3 confirm
 .\build\Release\test_preview.exe build\steam.bmp 1120 860 1 5 steam

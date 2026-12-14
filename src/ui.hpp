@@ -54,6 +54,7 @@ private:
     ImFont* bold{};
     std::string os;
     bool resetScroll = false;
+    bool showBackToTop = false;
     bool reducedMotion = false;
     const char* installerName = nullptr;
     double versionsRefreshedUntil = 0;
@@ -75,12 +76,14 @@ private:
     float finished = 0;
 
     float fade(const char* key, bool active);
-    void navigation(float sidebar, float height);
+    void navigation(const Results& checks, float sidebar, float height);
     void confirmation(const Results& checks, bool running);
     void runtimePage(float x, float y, float w, float h, float titleY, float subY);
     void directXDetails(const DirectXCheck& check, ImVec2 anchor);
     void summary(const Results& checks, float x, float y, float w, float h, bool running);
+    void search(float x, float y, float w);
+    void emptyResults(const Results& checks, float x, float y, float w, bool running);
     void list(const Results& checks, float x, float y, float w, float h, bool running);
-    void changeView();
+    void changeView(bool animate = true);
 };
 } // namespace shadows

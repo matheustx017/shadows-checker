@@ -79,7 +79,26 @@ void exercise() {
     s.click(670,506); // Empty result > Clear filters
     require(filter.status == -1 && !filter.query[0], "Empty state did not clear both filters");
 
-    s.click(914,318); // Search by name
+    s.click(786,318); // Magnifier at the left of the field
+    s.io.AddInputCharactersUTF8("module");
+    s.frame(2);
+    require(std::string_view(filter.query)=="module","Search icon did not focus the input");
+    s.io.AddKeyEvent(ImGuiMod_Ctrl,true);
+    s.io.AddKeyEvent(ImGuiKey_F,true);
+    s.frame();
+    s.io.AddKeyEvent(ImGuiKey_F,false);
+    s.io.AddKeyEvent(ImGuiMod_Ctrl,false);
+    s.frame();
+    s.io.AddInputCharactersUTF8("TPM");
+    s.frame();
+    require(std::string_view(filter.query)=="TPM","Repeated Ctrl+F did not select the previous query");
+    s.click(1072,318);
+    s.frame();
+    s.io.AddInputCharactersUTF8("test");
+    s.frame();
+    require(std::string_view(filter.query)=="test","Clear search did not return focus to the input");
+    s.click(90,110);
+    s.click(1074,318); // Right edge of the Ctrl+F hint
     s.io.AddInputCharactersUTF8("boot");
     s.frame(20);
     s.click(1000,207); // Unavailable
@@ -91,6 +110,28 @@ void exercise() {
     s.click(92,248); // Core isolation
     require(filter.group == Group::Core && !filter.query[0] && filter.status == -1 && view.expanded.empty(),
             "Navigation did not reset search, status and expanded row");
+    s.click(1000,207);
+    s.click(914,318);
+    s.io.AddInputCharactersUTF8("boot");
+    s.frame(3);
+    s.click(740,510); // Search all categories
+    require(!filter.group && filter.status==3 && std::string_view(filter.query)=="boot",
+            "Widening a search lost the query or status");
+    s.frame(20);
+    firstRow();
+    require(view.expanded == rows[1].title, "Cross-category search missed the matching result");
+    s.click(415,318); // Remove only the active status
+    require(filter.status==-1 && std::string_view(filter.query)=="boot","Clear status also cleared search");
+    s.click(92,248);
+
+    s.sample.clear();
+    s.running = true;
+    s.click(670,510);
+    require(!view.refresh, "Loading state requested another refresh");
+    s.running = false;
+    s.click(670,510);
+    require(view.refresh && filter.group==Group::Core,"Empty category retry did not refresh in place");
+    s.sample = rows;
 
     for (bool busy : {false,true}) {
         s.running = busy;
@@ -108,6 +149,14 @@ void exercise() {
     s.io.DisplaySize = {760*s.scale,520*s.scale};
     s.frame(20);
     require(filter.group == Group::Core, "DPI change lost selected category");
+    // A long message needs its own line below the header buttons. Dismissing
+    // it in the narrow layout must not hit a button or change the selection.
+    s.dashboard.status.phase = Phase::Notice;
+    s.dashboard.status.message = "Test notice with a long translated explanation and additional details about the last reading on this PC.";
+    s.frame(3);
+    s.click(718,115);
+    require(view.status.phase==Phase::Idle && !view.refresh && view.pending==Action::None &&
+            filter.group==Group::Core,"Long status message was not independently dismissible");
     s.click(37,158); // Device security on the icon rail
     s.click(37,202); // Back to Core isolation
     require(filter.group == Group::Core, "Compact navigation missed its target");
@@ -141,6 +190,15 @@ void exercise() {
         s.click(430,712);
         require(view.expanded == s.sample.back().title, "Wheel scrolling could not reach the last check");
         s.frame(24);
+        s.click(740,318); // Back to top
+        require(view.expanded == s.sample.back().title, "Back to top changed the expanded check");
+        s.frame(3);
+        firstRow();
+        require(view.expanded == s.sample.front().title,"Back to top did not restore the first check");
+        s.io.AddMousePosEvent(410,513);
+        s.frame(20);
+        s.io.AddMouseWheelEvent(0,-32);
+        s.frame(40);
         s.click(90,110);
         s.frame(24);
         firstRow();

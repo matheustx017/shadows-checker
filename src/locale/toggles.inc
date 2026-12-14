@@ -274,7 +274,7 @@ L("Steam will no longer request administrator access on launch for your account.
   "Steam tidak akan lagi meminta akses administrator saat dijalankan untuk akun Anda.",
   "آپ کے اکاؤنٹ کے لیے Steam شروع ہوتے وقت اب منتظم کی رسائی نہیں مانگے گا۔")
 
-L("Turn off all",
+L("Turn all off",
   "全部关闭",
   "सब बंद करें",
   "Desactivar todo",
@@ -526,4 +526,26 @@ L("Turn off SmartScreen web content checks for Microsoft Store apps in your acco
   "Desative a verificação de conteúdo da Web do SmartScreen para aplicativos da Microsoft Store na sua conta.",
   "Nonaktifkan pemeriksaan konten web SmartScreen untuk aplikasi Microsoft Store di akun Anda.",
   "اپنے اکاؤنٹ میں Microsoft Store ایپس کے لیے SmartScreen ویب مواد کی جانچ بند کریں۔")
+
+L("All supported protections in this view are already off.",
+  "此视图中所有受支持的保护均已关闭。",
+  "इस दृश्य की सभी समर्थित सुरक्षाएँ पहले से बंद हैं।",
+  "Todas las protecciones compatibles de esta vista ya están desactivadas.",
+  "جميع وسائل الحماية المدعومة في هذا العرض متوقفة بالفعل.",
+  "Toutes les protections prises en charge dans cette vue sont déjà désactivées.",
+  "এই ভিউয়ের সব সমর্থিত সুরক্ষা ইতিমধ্যেই বন্ধ আছে।",
+  "Todas as proteções compatíveis desta visualização já estão desativadas.",
+  "Semua perlindungan yang didukung di tampilan ini sudah nonaktif.",
+  "اس منظر میں تمام معاون تحفظات پہلے ہی بند ہیں۔")
+
+L("All supported protections in this category are already off.",
+  "此类别中所有受支持的保护均已关闭。",
+  "इस श्रेणी की सभी समर्थित सुरक्षाएँ पहले से बंद हैं।",
+  "Todas las protecciones compatibles de esta categoría ya están desactivadas.",
+  "جميع وسائل الحماية المدعومة في هذه الفئة متوقفة بالفعل.",
+  "Toutes les protections prises en charge dans cette catégorie sont déjà désactivées.",
+  "এই বিভাগের সব সমর্থিত সুরক্ষা ইতিমধ্যেই বন্ধ আছে।",
+  "Todas as proteções compatíveis desta categoria já estão desativadas.",
+  "Semua perlindungan yang didukung di kategori ini sudah nonaktif.",
+  "اس زمرے میں تمام معاون تحفظات پہلے ہی بند ہیں۔")
 

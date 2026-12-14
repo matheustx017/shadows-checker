@@ -168,12 +168,16 @@ std::string formatLabel(Language language, View key, std::initializer_list<View>
 bool matches(const Filter& filter, const Check& row, Language language) {
     if (filter.matches(row)) return true;
     if (!filter.inGroup(row) || (filter.status!=-1 && statusIndex(row.state)!=filter.status)) return false;
-    const auto query = wide(filter.query);
+    const auto query = wide(filter.searchText());
     if (query.empty()) return false;
+    // Combining marks can represent distinct letters or vowels in other scripts.
+    const bool latin = language==Language::English || language==Language::Spanish ||
+        language==Language::French || language==Language::Portuguese || language==Language::Indonesian;
+    const DWORD flags = FIND_FROMSTART | NORM_IGNORECASE | (latin ? NORM_IGNORENONSPACE : 0);
     const auto has = [&](View key) {
         auto value = wide(translate(language,key));
         return !value.empty() && FindNLSStringEx(locales[static_cast<size_t>(language)].tag,
-            FIND_FROMSTART | NORM_IGNORECASE,value.c_str(),-1,query.c_str(),-1,nullptr,nullptr,nullptr,0)>=0;
+            flags,value.c_str(),-1,query.c_str(),-1,nullptr,nullptr,nullptr,0)>=0;
     };
     return has(row.title) || has(groupNames[static_cast<int>(row.group)]) || has(row.value) ||
            has(row.source) || has(row.detail) || has(statusNames[statusIndex(row.state)]);

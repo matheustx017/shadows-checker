@@ -5,7 +5,7 @@
 [![Windows build and tests](https://github.com/matheustx017/shadows-checker/actions/workflows/windows.yml/badge.svg)](https://github.com/matheustx017/shadows-checker/actions/workflows/windows.yml)
 [![License MIT](https://img.shields.io/badge/license-MIT-8664ed)](LICENSE)
 
-Check 40 security readings and Steam’s administrator setting on **Windows 10 and 11 on x64**. Shadows Checker can also toggle supported protections on or off and start Microsoft Defender maintenance. Opening the app or refreshing the dashboard only reads local information.
+Review Windows security readings and Steam’s administrator setting on **Windows 10 and 11 on x64**. Shadows Checker can also toggle supported protections on or off and start Microsoft Defender maintenance. Opening the app or refreshing the dashboard only reads local information.
 
 ![The Shadows Checker overview with a TPM result expanded, a status summary and six categories](docs/dashboard.png)
 
@@ -13,15 +13,21 @@ Check 40 security readings and Steam’s administrator setting on **Windows 10 a
 
 ## Try it
 
-Open `ShadowsChecker.exe` to check this PC. Select a row to see what Windows reported, why it matters and where the reading came from. Use **Ctrl+F** to search the selected category and **F5** to run the checks again. The **Windows Security** shortcut opens the built-in app.
+Open `ShadowsChecker.exe` to check this PC. Select a row to see what Windows reported, why it matters and where the reading came from. Press **F5** to run the checks again. The **Windows Security** shortcut opens the built-in app.
+
+- **Search** with **Ctrl+F** in the current category. Press it again to replace your search. If matches exist elsewhere, an empty list offers **Search all categories** and keeps your current search and status.
+- **Filter** by selecting a status total. Select it again or use the × beside the status in **Results** to remove just that filter. A count like **3 / 44** means three visible results out of 44 checks in the current view.
+- **Back to top** appears beside the search field as you scroll. It keeps your filters and expanded row.
 
 Open **Theme** in the title bar to see a color preview for each choice. For a dark background, choose **Dark** (the default), **Midnight** (navy blue), or **Forest** (deep green). For a light background, choose **Light**, **Rose** (soft pink), or **Sand** (warm ivory). **Use system setting** switches between Dark and Light as Windows changes. Your choice applies immediately and is remembered on this PC.
 
-Use the globe next to **Theme** to switch languages. The app starts in your Windows display language when supported and falls back to English. It remembers your selection on this PC. **Ctrl+F** accepts translated names and the original English names.
+Use the globe next to **Theme** to switch languages. The app starts in your Windows display language when supported and falls back to English. It remembers your selection on this PC. Search accepts translated and English names and statuses. In Portuguese, for example, typing `inicializacao` matches **Inicialização**.
 
 The interface supports English, Simplified Chinese, Hindi, Spanish, Standard Arabic, French, Bengali, Brazilian Portuguese, Indonesian and Urdu. Translations are built into the executable and use Windows fonts.
 
-Select a status total to filter the list. Select it again to clear that filter.
+### Reading the results
+
+The sidebar and status totals stay the same as you refine your search.
 
 | Status | Meaning |
 | --- | --- |
@@ -34,16 +40,16 @@ The counts summarize the readings. They do not measure how secure a PC is. A sav
 
 ## Manage protections
 
-Each supported protection row shows an **ON/OFF toggle switch** beside its status badge. You can also select **Turn off all** in the list header to disable all active protections in the current category — or across all Windows protection categories from **Overview** — in a single administrator approval step. Expand a protection row to open the corresponding Windows page. Checks refresh when you return.
+Each supported protection row shows an **ON/OFF toggle switch** beside its status badge. Bulk actions are hidden during a search or status filter because they would also affect settings outside the visible results. Expand a protection row to open the corresponding Windows page. Checks refresh when you return.
 
 | Where | Available actions |
 | --- | --- |
-| Overview | **Turn off all** disables Microsoft Defender, Windows Firewall, Core Isolation, SmartScreen/PUA and Exploit Protection in one step. |
-| Core isolation | Toggle virtualization-based security (VBS), memory integrity (HVCI), kernel-mode stack protection, LSA protection or the Microsoft vulnerable driver blocklist on or off, or use **Turn off all** (changes take effect after restarting Windows). Disable startup for detected kernel-mode anti-cheat services. |
-| Antivirus | Toggle real-time protection, cloud-delivered protection, controlled folder access, automatic sample submission or Dev Drive protection on or off, or use **Turn off all**. Start a **Quick scan** or **Update** security intelligence. When Tamper protection is on, the confirmation dialog includes a direct shortcut to **Windows Security** so you can turn it off first. |
-| Firewall | Toggle the domain, private or public profile on or off individually, or use **Turn off all**. |
-| App & browser | Toggle Defender potentially unwanted app blocking, File Explorer SmartScreen (**Check apps and files**), phishing protection (when not overridden by Group Policy), Store app SmartScreen and Steam’s per-account administrator setting on or off, or use **Turn off all**. Smart App Control offers an individual one-way **Turn off** action with a permanence warning. |
-| Exploit protection | Toggle CFG, DEP, mandatory ASLR, bottom-up ASLR, high-entropy ASLR, SEHOP or heap integrity checks on or off, or use **Turn off all**. Changes apply system-wide and can affect compatibility. You may need to restart apps. |
+| Overview | **Turn all off** disables Microsoft Defender, Windows Firewall, Core Isolation, SmartScreen/PUA and Exploit Protection in one step. |
+| Core isolation | Toggle virtualization-based security (VBS), memory integrity (HVCI), kernel-mode stack protection, LSA protection or the Microsoft vulnerable driver blocklist on or off, or use **Turn all off** (changes take effect after restarting Windows). Disable startup for detected kernel-mode anti-cheat services. |
+| Antivirus | Toggle real-time protection, cloud-delivered protection, controlled folder access, automatic sample submission or Dev Drive protection on or off, or use **Turn all off**. Start a **Quick scan** or **Update** security intelligence. When Tamper protection is on, the confirmation dialog includes a direct shortcut to **Windows Security** so you can turn it off first. |
+| Firewall | Toggle the domain, private or public profile on or off individually, or use **Turn all off**. |
+| App & browser | Toggle Defender potentially unwanted app blocking, File Explorer SmartScreen (**Check apps and files**), phishing protection (when not overridden by Group Policy), Store app SmartScreen and Steam’s per-account administrator setting on or off, or use **Turn all off**. Smart App Control offers an individual one-way **Turn off** action with a permanence warning. |
+| Exploit protection | Toggle CFG, DEP, mandatory ASLR, bottom-up ASLR, high-entropy ASLR, SEHOP or heap integrity checks on or off, or use **Turn all off**. Changes apply system-wide and can affect compatibility. You may need to restart apps. |
 
 Review the effect in the confirmation dialog before any change runs. Press **Esc** or **Enter** to cancel, or explicitly confirm **Turn on** / **Turn off**. Windows may request administrator approval for Windows PowerShell. The checker verifies the result and refreshes the dashboard. A missing module, a changed setting, Tamper Protection or a device policy can prevent a change. The app leaves audit modes and organization policies in place.
 

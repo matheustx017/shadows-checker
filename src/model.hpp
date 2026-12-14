@@ -30,11 +30,21 @@ struct Filter {
     char query[96]{};
 
     bool inGroup(const Check& item) const { return !group || *group == item.group; }
+    // Ignore pasted whitespace without changing the text or caret in the editor.
+    std::string_view searchText() const {
+        constexpr std::string_view space = " \t\r\n\f\v";
+        const std::string_view text = query;
+        const auto first = text.find_first_not_of(space);
+        if (first == text.npos) return {};
+        return text.substr(first, text.find_last_not_of(space) - first + 1);
+    }
     bool matches(const Check& item) const {
         if (!inGroup(item) || (status != -1 && statusIndex(item.state) != status)) return false;
-        return !query[0] || contains(item.title, query) ||
-            contains(groupNames[static_cast<int>(item.group)], query) ||
-            contains(item.source, query) || contains(item.value, query) || contains(item.detail, query);
+        const auto text = searchText();
+        return text.empty() || contains(item.title, text) ||
+            contains(groupNames[static_cast<int>(item.group)], text) ||
+            contains(statusNames[statusIndex(item.state)], text) ||
+            contains(item.source, text) || contains(item.value, text) || contains(item.detail, text);
     }
     std::array<int, 4> counts(const Results& checks) const {
         std::array<int, 4> total{};

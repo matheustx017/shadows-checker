@@ -86,6 +86,11 @@ L("Unknown readings and features unavailable on this version of Windows.",
   "نامعلوم نتائج اور وہ خصوصیات جو Windows کے اس ورژن میں دستیاب نہیں۔")
 
 L("Search checks", "搜索检查项", "जाँच खोजें", "Buscar comprobaciones", "البحث في الفحوصات", "Rechercher un contrôle", "যাচাই খুঁজুন", "Buscar verificações", "Cari pemeriksaan", "جانچ تلاش کریں")
+L("Clear search", "清除搜索", "खोज साफ़ करें", "Borrar búsqueda", "مسح البحث", "Effacer la recherche", "অনুসন্ধান মুছুন", "Limpar busca", "Hapus pencarian", "تلاش صاف کریں")
+L("Search all categories", "搜索所有类别", "सभी श्रेणियों में खोजें", "Buscar en todas las categorías", "البحث في كل الفئات", "Rechercher dans toutes les catégories", "সব বিভাগে খুঁজুন", "Buscar em todas as categorias", "Cari di semua kategori", "تمام زمروں میں تلاش کریں")
+L("Filter by status", "按状态筛选", "स्थिति के अनुसार फ़िल्टर करें", "Filtrar por estado", "تصفية حسب الحالة", "Filtrer par état", "অবস্থা অনুযায়ী ফিল্টার করুন", "Filtrar por status", "Filter menurut status", "حالت کے لحاظ سے فلٹر کریں")
+L("No checks available", "暂无可用检查项", "कोई जाँच उपलब्ध नहीं है", "No hay comprobaciones disponibles", "لا توجد فحوصات متاحة", "Aucune vérification disponible", "যাচাইয়ের জন্য কিছু নেই", "Nenhuma verificação disponível", "Tidak ada pemeriksaan yang tersedia", "کوئی جانچ دستیاب نہیں")
+L("Back to top", "返回顶部", "ऊपर जाएँ", "Volver arriba", "العودة إلى الأعلى", "Retour en haut", "উপরে ফিরুন", "Voltar ao topo", "Kembali ke atas", "اوپر واپس جائیں")
 L("Results", "结果", "नतीजे", "Resultados", "النتائج", "Résultats", "ফলাফল", "Resultados", "Hasil", "نتائج")
 L("Checks", "检查项", "जाँच", "Comprobaciones", "الفحوصات", "Vérifications", "যাচাই", "Verificações", "Pemeriksaan", "جانچ")
 L("All checks", "所有检查项", "सभी जाँच", "Todas las comprobaciones", "كل الفحوصات", "Toutes les vérifications", "সব যাচাই", "Todas as verificações", "Semua pemeriksaan", "تمام جانچ")

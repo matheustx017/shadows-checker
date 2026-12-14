@@ -78,7 +78,9 @@ void testCatalog() {
         covered(action->button);
         covered(action->description);
     }
-    for (auto key : {"Turn off", "Turn off all", "Tamper protection is on",
+    for (auto key : {"Turn off", "Turn all off", "Tamper protection is on",
+                     "All supported protections in this view are already off.",
+                     "All supported protections in this category are already off.",
                      "This updates your Windows account setting immediately without administrator approval.",
                      "Some protections could not be turned off. Check Tamper protection or Windows Security.",
                      "Turning off {0}…", "{0} is set to Off.", "{0} firewall is off.",
@@ -106,6 +108,7 @@ void testCatalog() {
         covered(key);
     for (auto key : {"Language", "Theme", "Dark", "Light", "Use system setting",
                      "Midnight", "Forest", "Rose", "Sand",
+                     "Clear search", "No checks available", "Filter by status", "Search all categories", "Back to top",
                      "Search checks", "Run checks", "Confirm action on this PC", "Cancel",
                      "Windows could not read this setting ({0}).", "Reading TPM readiness requires local administrator access.",
                      "Windows reports Secure Boot is active.", "Windows completed the 2023 certificate update.",
@@ -213,8 +216,14 @@ void testLanguagesAndSearch() {
         filter.status = 1;
         require(!matches(filter,row,lang), "Search ignored category", locale.name);
         require(matches({{},-1,"secure BOOT"},row,lang), "English search fallback", locale.name);
+        require(matches({{},-1,"  ReViEw\t"},row,lang), "English status search", locale.name);
     }
     require(matches({{},-1,"À VÉRIFIER"},row,Language::French), "Localized status search");
+    require(matches({{},-1,"A VERIFIER"},row,Language::French), "Unaccented status search");
+    require(matches({{},-1,"  inicializacao  "},row,Language::Portuguese), "Pasted unaccented title");
+    require(matches({{},-1,"  安全启动 "},row,Language::Chinese), "Pasted localized title");
+    require(matches({Group::Device,1," \t "},row,Language::English) &&
+            !matches({Group::Device,0," \t "},row,Language::English), "Blank search changed status scope");
     require(languageFor(L"PT_pt") == Language::Portuguese && languageFor(L"es-MX") == Language::Spanish &&
             languageFor(L"zh-Hans-CN") == Language::Chinese, "Regional language matching");
     for (auto tag : {L"",L"unknown",L"de-DE",L"arabic"})

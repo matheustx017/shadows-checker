@@ -100,6 +100,14 @@ void icon(Icon symbol, ImVec2 center, float size, ImU32 color, float angle) {
         d->AddCircle(p(10,10), k*7, color, 24, thick);
         path({{15,15},{21,21}});
         break;
+    case Funnel:
+        path({{2,4},{22,4},{14,13},{14,19},{10,21},{10,13}},true);
+        break;
+    case Top:
+        path({{4,4},{20,4}});
+        path({{5,14},{12,7},{19,14}});
+        path({{12,7},{12,21}});
+        break;
     case Refresh:
         for (float r : {angle, angle + pi}) {
             d->PathArcTo(center, k*8.5f, r - pi, r - 0.35f, 16);

@@ -196,13 +196,15 @@ float Dashboard::popupIntro() {
 }
 
 int Dashboard::titlePicker(float width, Picker picker) {
-    constexpr std::array names{"Dark","Light","Use system setting"};
-    constexpr std::array icons{Icon::Moon,Icon::Sun,Icon::Monitor};
+    const auto themeIcon = [](Theme choice) {
+        if (choice==Theme::System) return Icon::Monitor;
+        return palette(choice).light ? Icon::Sun : Icon::Moon;
+    };
     const bool themes = picker==Picker::Theme;
     const auto& pal = palette(lastTheme);
     const char* title = themes ? "Theme" : "Language";
     const int current = themes ? static_cast<int>(theme) : static_cast<int>(language);
-    const int count = static_cast<int>(themes ? names.size() : std::size(locales));
+    const int count = static_cast<int>(themes ? std::size(themeChoices) : std::size(locales));
     const float left = width-titleControlsWidth+(themes ? 0 : themeWidth);
     const float buttonW = (themes ? themeWidth : languageWidth)-5;
     const float popupW = themes ? 268.f : 216.f;
@@ -218,10 +220,10 @@ int Dashboard::titlePicker(float width, Picker picker) {
     const auto fg = mix(pal.muted,pal.text,active);
     c.box(left,6,buttonW,30,alpha(pal.accent,.05f+.08f*active),7);
     c.outline(left,6,buttonW,30,focused ? pal.accent : alpha(pal.accent,.12f+.24f*open),7);
-    c.glyph(themes ? icons[current] : Icon::Globe,left+17,21,18,themes ? pal.accent : fg);
+    c.glyph(themes ? themeIcon(theme) : Icon::Globe,left+17,21,18,themes ? pal.accent : fg);
     c.text(medium,15,left+33,21,fg,themes ? title : locales[current].name,false,buttonW-56);
     c.glyph(Icon::Down,left+buttonW-16,21,14,mix(fg,pal.accent,open),-pi*open);
-    tip(renderer,themes ? names[current] : title);
+    tip(renderer,themes ? themeChoices[current].label : title);
 
     ui::SetNextWindowPos(c.p(left+buttonW,40),ImGuiCond_Always,{1,0});
     ui::SetNextWindowSize(c.p(popupW,popupH));
@@ -254,9 +256,15 @@ int Dashboard::titlePicker(float width, Picker picker) {
             menu.box(x+7,top,popupW-14,step-1,alpha(pal.accent,(selected ? .12f : 0.f)+hover*.08f),6);
             if (ui::IsItemFocused() && ui::GetIO().NavVisible)
                 menu.outline(x+7,top,popupW-14,step-1,pal.accent,6);
-            if (themes) menu.glyph(icons[i],x+27,mid,19,selected ? pal.accent : pal.muted);
-            const float inset = themes ? 46.f : 17.f;
-            menu.text(medium,16,x+inset+hover*2,mid,color,themes ? names[i] : locales[i].name,
+            if (themes) {
+                const auto choice = static_cast<Theme>(i);
+                const auto& sample = palette(choice==Theme::System ? windowsTheme : choice);
+                menu.gradient(x+15,mid-13,32,26,sample.navStart,sample.navEnd,6);
+                menu.outline(x+15,mid-13,32,26,alpha(sample.accent,.38f),6);
+                menu.glyph(themeIcon(choice),x+31,mid,17,sample.accent);
+            }
+            const float inset = themes ? 58.f : 17.f;
+            menu.text(medium,16,x+inset+hover*2,mid,color,themes ? themeChoices[i].label : locales[i].name,
                       false,popupW-inset-44);
             if (selected) menu.glyph(Icon::Check,x+popupW-27,mid,17,pal.accent);
             ui::PopID();
@@ -276,7 +284,7 @@ void Dashboard::navigation(float sidebar, float height) {
     const float left = rail ? sidebar*.5f : 38;
     c.box(0,0,sidebar,height,pal.sidebar);
     c.box(sidebar-1,0,1,height,pal.border);
-    art::logo(c.p(left-17,small ? 18.f : 25.f),34*c.s);
+    art::logo(c.p(left-17,small ? 18.f : 25.f),34*c.s,pal);
     if (!rail) {
         c.text(bold,20,65,small ? 28.f : 35.f,pal.text,"SHADOWS");
         c.text(medium,12,66,small ? 46.f : 53.f,pal.accent,"C H E C K E R");
@@ -909,7 +917,7 @@ void Dashboard::runtimePage(float x, float y, float w, float h, float titleY, fl
     const bool artVisible = w >= 740;
     animating |= packageMotion.advance(checking,pulse,ui::GetIO().DeltaTime,reducedMotion);
     pulse = false;
-    if (artVisible) art::package(c.p(right-79,y+heroH/2),c.s*heroH/194,packageMotion.phase());
+    if (artVisible) art::package(c.p(right-79,y+heroH/2),c.s*heroH/194,packageMotion.phase(),pal);
     const char* source = releaseState==ReleaseState::Failed ? "Online check failed · last known version" :
                          releaseState==ReleaseState::Online ? "Latest GitHub release" :
                          checking ? "Checking GitHub…" : "Offline reference · Nov 2026";
@@ -1259,10 +1267,10 @@ void Dashboard::draw(const Results& checks, bool running, const char* stamp, flo
     const float inset = press*2;
     const bool keyFocus = ui::IsItemFocused() && io.NavVisible;
     for (float j : {2.f,4.f,7.f})
-        c.box(bx-j,top+2-j,bw+2*j,bh+2*j,alpha(IM_COL32(122,74,255,255),(.04f+.055f*hover)*(1-busy)),9+j);
+        c.box(bx-j,top+2-j,bw+2*j,bh+2*j,alpha(pal.primary,(.04f+.055f*hover)*(1-busy)),9+j);
     c.gradient(bx+inset,top,bw-inset*2,bh-inset,
-               mix(pal.primary,IM_COL32(79,63,134,255),busy),
-               mix(pal.primaryEnd,IM_COL32(56,47,99,255),busy),10);
+               mix(pal.primary,IM_COL32_BLACK,busy*.35f),
+               mix(pal.primaryEnd,IM_COL32_BLACK,busy*.45f),10);
     c.box(bx+inset,top,bw-inset*2,bh-inset,alpha(pal.onPrimary,hover*.07f),10);
     c.outline(bx+inset,top,bw-inset*2,bh-inset,keyFocus ? pal.onPrimary : alpha(pal.onPrimary,.22f),10);
     animating |= spinner.advance(running,false,io.DeltaTime,reducedMotion);

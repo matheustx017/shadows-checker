@@ -33,7 +33,11 @@ void checkContrast(const Palette& pal) {
     require(contrast(pal.text,pal.background)>=4.5 && contrast(pal.subtle,pal.surface)>=4.5,
             "Insufficient dashboard text contrast");
     require(contrast(pal.accent,pal.popup,.20)>=4.5,"Insufficient selected option contrast");
-    require(contrast(pal.onPrimary,pal.primary,.10)>=4.5,"Insufficient hovered button contrast");
+    for (auto bg : {pal.navStart,pal.navEnd})
+        require(contrast(pal.navText,bg)>=4.5 && contrast(pal.accent,bg)>=3,
+                "Insufficient navigation or theme preview contrast");
+    for (auto bg : {pal.primary,pal.primaryEnd})
+        require(contrast(pal.onPrimary,bg,.10)>=4.5,"Insufficient hovered button contrast");
     for (auto color : pal.status)
         require(contrast(color,pal.surface,.11)>=4.5 && contrast(color,pal.panelStart,.15)>=4.5,
                 "Insufficient status contrast");
@@ -114,6 +118,25 @@ void exercise(bool compact) {
     expect(Theme::System,Theme::Light);
     view.windowsTheme = Theme::Dark;
     expect(Theme::System,Theme::Dark);
+
+    for (auto mode : {Theme::Midnight,Theme::Forest,Theme::Rose,Theme::Sand}) {
+        open();
+        if (compact) {
+            press(ImGuiKey_DownArrow);
+            press(ImGuiKey_Enter);
+        } else {
+            click(buttonX-80,96+40*static_cast<int>(mode));
+        }
+        expect(mode,mode);
+        view.windowsTheme = view.windowsTheme==Theme::Dark ? Theme::Light : Theme::Dark;
+        expect(mode,mode);
+        const auto& pal = palette(mode);
+        require(pal.light==(mode==Theme::Rose || mode==Theme::Sand),"Incorrect light/dark window style");
+        for (int i=0; i<static_cast<int>(mode); ++i) {
+            const auto& other = palette(static_cast<Theme>(i));
+            require(pal.background!=other.background && pal.accent!=other.accent,"Duplicate theme colors");
+        }
+    }
     open();
     click(buttonX-80,96); // Dark
     view.windowsTheme = Theme::Light;

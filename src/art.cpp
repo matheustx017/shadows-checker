@@ -7,9 +7,20 @@
 namespace shadows::art {
 namespace {
 constexpr float pi = 3.14159265f;
-constexpr ImU32 rgb(unsigned value, unsigned a = 255) {
-    return IM_COL32(value >> 16, (value >> 8) & 255, value & 255, a);
-}
+// Recolor the violet artwork at its original gradient stops. Preserve neutral
+// highlights, shadows and alpha so each illustration keeps its depth.
+struct ArtColor {
+    ImU32 tint;
+    ImU32 operator()(unsigned value, unsigned a = 255) const {
+        const auto r = value>>16, g = (value>>8)&255, b = value&255;
+        if (!tint) return IM_COL32(r,g,b,a);
+        const auto [low,high] = std::minmax({r,g,b});
+        const auto channel = [&](int shift) {
+            return low + (high-low)*((tint>>shift)&255)/255;
+        };
+        return IM_COL32(channel(IM_COL32_R_SHIFT),channel(IM_COL32_G_SHIFT),channel(IM_COL32_B_SHIFT),a);
+    }
+};
 void halo(ImDrawList* d, ImVec2 center, float rx, float ry, ImU32 c);
 void shade(ImDrawList* d, int first, ImVec2 a, ImVec2 b, ImU32 from, ImU32 to);
 } // namespace
@@ -161,7 +172,8 @@ void icon(Icon symbol, ImVec2 center, float size, ImU32 color, float angle) {
     }
 }
 
-void logo(ImVec2 origin, float size) {
+void logo(ImVec2 origin, float size, const Palette& pal) {
+    const ArtColor rgb{pal.artTint};
     const auto p = [=](float x, float y) { return ImVec2(origin.x + size*x/32, origin.y + size*y/32); };
     auto* d = ImGui::GetWindowDrawList();
     d->AddQuadFilled(p(0,29),p(6,22),p(27,22),p(21,29),rgb(0x8360FF));
@@ -169,7 +181,8 @@ void logo(ImVec2 origin, float size) {
     d->AddQuadFilled(p(5,10),p(11,3),p(32,3),p(26,10),rgb(0xD3BEFF));
 }
 
-void package(ImVec2 center, float scale, float phase) {
+void package(ImVec2 center, float scale, float phase, const Palette& pal) {
+    const ArtColor rgb{pal.artTint};
     auto* d = ImGui::GetWindowDrawList();
     const auto p = [=](float x,float y) { return ImVec2(center.x+x*scale,center.y+y*scale); };
     const float lift = 3.5f*(1-std::cos(phase));
@@ -242,7 +255,7 @@ void shade(ImDrawList* d, int first, ImVec2 a, ImVec2 b, ImU32 from, ImU32 to) {
 // Intersect a soft diagonal reflection with the convex inner face. The two
 // halves share a bright edge, so no light spills onto the rim or white symbol.
 template<size_t N>
-void reflection(ImDrawList* d, const ImVec2 (&face)[N], float x, float k) {
+void reflection(ImDrawList* d, const ImVec2 (&face)[N], float x, float k, ArtColor rgb) {
     for (const float side : {-1.f,1.f}) {
         const float width = (side<0 ? 7.f : 19.f)*k;
         const auto distance = [=](ImVec2 p) { return (p.x + .57f*p.y - x)*side; };
@@ -275,6 +288,7 @@ void reflection(ImDrawList* d, const ImVec2 (&face)[N], float x, float k) {
 } // namespace
 
 void panel(ImVec2 origin, ImVec2 size, float scale, float phase, Icon emblem, const Palette& pal) {
+    const ArtColor rgb{pal.artTint};
     auto* d = ImGui::GetWindowDrawList();
     const ImVec2 end{origin.x+size.x, origin.y+size.y};
     int first = d->VtxBuffer.Size;
@@ -377,7 +391,7 @@ void panel(ImVec2 origin, ImVec2 size, float scale, float phase, Icon emblem, co
             shade(d,first,s(-18,-47),s(11,15),rgb(0xBF9CFF),rgb(0x5021DF));
             d->AddConvexPolyFilled(shield,15,rgb(0x381BCA,72));
             const auto center=s(0,-12);
-            reflection(d,shield,center.x+.57f*center.y-26*k*std::cos(phase),k);
+            reflection(d,shield,center.x+.57f*center.y-26*k*std::cos(phase),k,rgb);
         }
         d->AddPolyline(shield,IM_ARRAYSIZE(shield),rgb(j==2 ? 0x9877F8 : 0xEFE1FF,j ? 222 : 155),
                        stroke*1.16f,ImDrawFlags_Closed);

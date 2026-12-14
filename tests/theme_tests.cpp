@@ -62,8 +62,12 @@ int main() {
         check(preferredTheme()==Theme::Dark,"Invalid theme accepted");
         fake::saved = L"LiGhT";
         check(preferredTheme()==Theme::Light,"Theme lookup is case-sensitive");
-        for (auto mode : {Theme::Dark,Theme::Light,Theme::System})
+        fake::saved = L"MiDnIgHt";
+        check(preferredTheme()==Theme::Midnight,"New theme lookup is case-sensitive");
+        for (auto mode : {Theme::Dark,Theme::Light,Theme::Midnight,Theme::Forest,
+                          Theme::Rose,Theme::Sand,Theme::System})
             check(saveTheme(mode) && preferredTheme()==mode,"Theme did not round-trip");
+        check(!saveTheme(Theme::Count) && fake::saved==L"system","Invalid theme changed preference");
         fake::light = 1;
         check(systemTheme()==Theme::Light && preferredTheme()==Theme::System,"Lost System in light mode");
         fake::light = 0;

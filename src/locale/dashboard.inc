@@ -13,6 +13,10 @@ L("Use system setting",
   "Usar tema do sistema",
   "Ikuti tema sistem",
   "سسٹم کی تھیم اپنائیں")
+L("Midnight", "午夜", "आधी रात", "Medianoche", "منتصف الليل", "Minuit", "মধ্যরাত", "Meia-noite", "Tengah malam", "آدھی رات")
+L("Forest", "森林", "वन", "Bosque", "الغابة", "Forêt", "বন", "Floresta", "Hutan", "جنگل")
+L("Rose", "玫瑰", "गुलाबी", "Rosa", "وردي", "Rose", "গোলাপি", "Rosa", "Mawar", "گلابی")
+L("Sand", "沙色", "रेत", "Arena", "رملي", "Sable", "বালি", "Areia", "Pasir", "ریت")
 L("Overview", "概览", "अवलोकन", "Resumen", "نظرة عامة", "Vue d’ensemble", "সারসংক্ষেপ", "Visão geral", "Ringkasan", "جائزہ")
 L("Security overview", "安全概览", "सुरक्षा का अवलोकन", "Resumen de seguridad", "نظرة عامة على الأمان", "Aperçu de la sécurité", "নিরাপত্তার সারসংক্ষেপ", "Visão geral da segurança", "Ringkasan keamanan", "سیکیورٹی کا جائزہ")
 L("C A T E G O R I E S", "类别", "श्रेणियाँ", "CATEGORÍAS", "الفئات", "CATÉGORIES", "বিভাগ", "CATEGORIAS", "KATEGORI", "زمرے")

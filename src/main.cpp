@@ -1,6 +1,7 @@
 #include "scan.hpp"
 #include "control_host.hpp"
 #include "ui.hpp"
+#include "palette.hpp"
 #ifndef SHADOWS_CHECKS_ONLY
 #include "runtime_release.hpp"
 #include <chrono>
@@ -138,7 +139,7 @@ struct Application {
     bool resizing = false, sizeChanged = false, occluded = false, failed = false, drawing = false;
 
     void applyWindowTheme(HWND hwnd) {
-        const BOOL dark = dashboard.effectiveTheme()==shadows::Theme::Dark;
+        const BOOL dark = !shadows::palette(dashboard.effectiveTheme()).light;
         constexpr DWORD immersiveDarkMode = 20; // Ignored on older builds.
         DwmSetWindowAttribute(hwnd, immersiveDarkMode, &dark, sizeof(dark));
     }

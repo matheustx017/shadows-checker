@@ -10,7 +10,7 @@ enum Icon {
     Moon, Sun, Monitor, Globe
 };
 void icon(Icon symbol, ImVec2 center, float size, ImU32 color, float angle = 0);
-void logo(ImVec2 origin, float size);
-void package(ImVec2 center, float scale, float phase = 0);
+void logo(ImVec2 origin, float size, const Palette& pal);
+void package(ImVec2 center, float scale, float phase, const Palette& pal);
 void panel(ImVec2 origin, ImVec2 size, float scale, float phase, Icon emblem, const Palette& pal);
 } // namespace shadows::art

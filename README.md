@@ -15,7 +15,7 @@ Check 40 security readings and Steam’s administrator setting on **Windows 10 a
 
 Open `ShadowsChecker.exe` to check this PC. Select a row to see what Windows reported, why it matters and where the reading came from. Use **Ctrl+F** to search the selected category and **F5** to run the checks again. The **Windows Security** shortcut opens the built-in app.
 
-Open **Theme** in the title bar to choose **Dark** (the default), **Light**, or **Use system setting**. The last option follows the Windows app theme as it changes. Your choice applies immediately and is remembered on this PC.
+Open **Theme** in the title bar to see a color preview for each choice. For a dark background, choose **Dark** (the default), **Midnight** (navy blue), or **Forest** (deep green). For a light background, choose **Light**, **Rose** (soft pink), or **Sand** (warm ivory). **Use system setting** switches between Dark and Light as Windows changes. Your choice applies immediately and is remembered on this PC.
 
 Use the globe next to **Theme** to switch languages. The app starts in your Windows display language when supported and falls back to English. It remembers your selection on this PC. **Ctrl+F** accepts translated names and the original English names.
 

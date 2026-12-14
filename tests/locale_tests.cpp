@@ -105,6 +105,7 @@ void testCatalog() {
                      "Saved. Exit and reopen Steam to apply the change.", "Windows could not save the Steam setting."})
         covered(key);
     for (auto key : {"Language", "Theme", "Dark", "Light", "Use system setting",
+                     "Midnight", "Forest", "Rose", "Sand",
                      "Search checks", "Run checks", "Confirm action on this PC", "Cancel",
                      "Windows could not read this setting ({0}).", "Reading TPM readiness requires local administrator access.",
                      "Windows reports Secure Boot is active.", "Windows completed the 2023 certificate update.",

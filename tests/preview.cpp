@@ -52,7 +52,7 @@ bool saveBmp(const wchar_t* path, ID3D11Device* device, ID3D11DeviceContext* con
 
 int wmain(int argc, wchar_t** argv) {
     if (argc < 5 || argc > 9) {
-        std::fputs("Usage: test_preview file.bmp width height scale [category 0-6 or runtimes] [0|1|confirm|steam|current|older|unknown|files|languages|themes] [language tag] [dark|light]\n", stderr);
+        std::fputs("Usage: test_preview file.bmp width height scale [category 0-6 or runtimes] [0|1|confirm|steam|current|older|unknown|files|languages|themes] [language tag] [dark|light|system|midnight|forest|rose|sand]\n", stderr);
         return 2;
     }
     const auto width = std::wcstoul(argv[2], nullptr, 10);
@@ -60,8 +60,12 @@ int wmain(int argc, wchar_t** argv) {
     const float scale = std::wcstof(argv[4], nullptr);
     const auto category = argc > 5 ? std::wcstoul(argv[5], nullptr, 10) : 0;
     const bool runtimes = argc > 5 && std::wcscmp(argv[5],L"runtimes")==0;
-    const bool light = argc > 8 && std::wcscmp(argv[8],L"light")==0;
-    if (argc > 8 && !light && std::wcscmp(argv[8],L"dark")!=0) return 2;
+    size_t themeIndex = 0;
+    if (argc > 8) {
+        while (themeIndex<std::size(themeChoices) && std::wcscmp(argv[8],themeChoices[themeIndex].name)!=0)
+            ++themeIndex;
+        if (themeIndex==std::size(themeChoices)) return 2;
+    }
 #ifdef SHADOWS_CHECKS_ONLY
     if (runtimes) return 2;
 #endif
@@ -91,7 +95,7 @@ int wmain(int argc, wchar_t** argv) {
     io.DeltaTime = 1.0f / 30.0f;
     Dashboard dashboard;
     if (argc>=8) dashboard.language = languageFor(argv[7]);
-    dashboard.theme = light ? Theme::Light : Theme::Dark;
+    dashboard.theme = static_cast<Theme>(themeIndex);
     dashboard.init("Windows 11   /   Build 26100");
     if (runtimes) {
         dashboard.runtimes = RuntimeVersions{offlineRuntimeVersion, missingRuntime};

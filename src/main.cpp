@@ -1,5 +1,6 @@
 #include "scan.hpp"
 #include "control_host.hpp"
+#include "native_actions.hpp"
 #include "ui.hpp"
 #include "palette.hpp"
 #ifndef SHADOWS_CHECKS_ONLY
@@ -348,6 +349,14 @@ LRESULT CALLBACK handleMessage(HWND hwnd, UINT message, WPARAM w, LPARAM l) {
 } // namespace
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
+    if (const auto applyAction = shadows::parseApplyCommandLine(GetCommandLineW())) {
+        const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        if (SUCCEEDED(com)) shadows::initializeSecurity();
+        const unsigned long code = shadows::executeNativeAction(*applyAction);
+        if (SUCCEEDED(com)) CoUninitialize();
+        return static_cast<int>(code);
+    }
+
     const HRESULT apartment = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     if (SUCCEEDED(apartment)) shadows::initializeSecurity();
     WNDCLASSEXW wc{};

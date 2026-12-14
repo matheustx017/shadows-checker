@@ -325,6 +325,7 @@ void ActionStatus::verify(const Results& rows) {
     if (entry->bulk) {
         const bool remaining = canRequest(id, rows);
         if (code == 10) message = "Skipped. The setting or its prerequisites changed.";
+        else if (code == 13) message = "Administrator access is required to change this setting.";
         else if (code == 11 || (code == 0 && remaining))
             message = "Some protections could not be turned off. Check Tamper protection or Windows Security.";
         else if (code != 0) message = "Action failed. Check Windows Security and device policy.";
@@ -338,6 +339,7 @@ void ActionStatus::verify(const Results& rows) {
     }
     const auto* row = findRow(rows,*entry);
     if (code == 10) message = "Skipped. The setting or its prerequisites changed.";
+    else if (code == 13) message = "Administrator access is required to change this setting.";
     else if (code == 11) message = "Windows could not confirm the requested result.";
     else if (id == Action::SteamAdmin || id == Action::DisableSteamAdmin) {
         const char* expected = id == Action::SteamAdmin ? "On" : "Off";

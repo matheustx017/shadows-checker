@@ -549,3 +549,14 @@ L("All supported protections in this category are already off.",
   "Semua perlindungan yang didukung di kategori ini sudah nonaktif.",
   "اس زمرے میں تمام معاون تحفظات پہلے ہی بند ہیں۔")
 
+L("Administrator access is required to change this setting.",
+  "更改此设置需要管理员权限。",
+  "इस सेटिंग को बदलने के लिए व्यवस्थापक अनुमति आवश्यक है।",
+  "Se requiere acceso de administrador para cambiar esta configuración.",
+  "مطلوب صلاحيات المسؤول لتغيير هذا الإعداد.",
+  "Des droits d’administrateur sont requis pour modifier ce paramètre.",
+  "এই সেটিং পরিবর্তন করতে প্রশাসকের অনুমতি প্রয়োজন।",
+  "É necessário acesso de administrador para alterar esta configuração.",
+  "Akses administrator diperlukan untuk mengubah pengaturan ini.",
+  "اس ترتیب کو تبدیل کرنے کے لیے منتظم کی رسائی درکار ہے۔")
+

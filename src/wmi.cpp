@@ -95,6 +95,59 @@ Row tpmReadiness() {
     return output;
 }
 
+MethodResult execStaticMethod(const wchar_t* localNamespace, const wchar_t* className,
+                              const wchar_t* methodName, std::initializer_list<MethodParam> params,
+                              LONG callTimeoutMs) {
+    ComPtr<IWbemServices> services;
+    HRESULT hr = connect(localNamespace, services);
+    if (FAILED(hr)) return {hr, std::nullopt};
+
+    BStr clsName(SysAllocString(className), SysFreeString);
+    BStr mthName(SysAllocString(methodName), SysFreeString);
+    if (!clsName || !mthName) return {E_OUTOFMEMORY, std::nullopt};
+
+    ComPtr<IWbemClassObject> inParams;
+    if (params.size() > 0) {
+        ComPtr<IWbemClassObject> cls;
+        hr = services->GetObject(clsName.get(), 0, nullptr, cls.GetAddressOf(), nullptr);
+        if (FAILED(hr) || !cls) return {FAILED(hr) ? hr : E_UNEXPECTED, std::nullopt};
+
+        ComPtr<IWbemClassObject> inSignature;
+        hr = cls->GetMethod(mthName.get(), 0, inSignature.GetAddressOf(), nullptr);
+        if (FAILED(hr) || !inSignature) return {FAILED(hr) ? hr : E_UNEXPECTED, std::nullopt};
+
+        hr = inSignature->SpawnInstance(0, inParams.GetAddressOf());
+        if (FAILED(hr) || !inParams) return {FAILED(hr) ? hr : E_UNEXPECTED, std::nullopt};
+
+        for (const auto& param : params) {
+            VARIANT v{};
+            VariantInit(&v);
+            if (param.kind == MethodParam::Kind::Bool) {
+                v.vt = VT_BOOL;
+                v.boolVal = param.boolValue ? VARIANT_TRUE : VARIANT_FALSE;
+            } else {
+                v.vt = VT_UI1;
+                v.bVal = param.uint8Value;
+            }
+            hr = inParams->Put(param.name, 0, &v, 0);
+            VariantClear(&v);
+            if (FAILED(hr)) return {hr, std::nullopt};
+        }
+    }
+
+    ComPtr<IWbemCallResult> pending;
+    hr = services->ExecMethod(clsName.get(), mthName.get(), WBEM_FLAG_RETURN_IMMEDIATELY,
+                              nullptr, inParams.Get(), nullptr, pending.GetAddressOf());
+    if (FAILED(hr) || !pending) return {FAILED(hr) ? hr : E_UNEXPECTED, std::nullopt};
+
+    Row output;
+    hr = pending->GetResultObject(callTimeoutMs, output.object.GetAddressOf());
+    if (hr == WBEM_S_TIMEDOUT) return {HRESULT_FROM_WIN32(ERROR_TIMEOUT), std::nullopt};
+    if (FAILED(hr)) return {hr, std::nullopt};
+    output.status = S_OK;
+    return {S_OK, output.number(L"ReturnValue")};
+}
+
 std::optional<uint32_t> Row::number(const wchar_t* property) const {
     const Property p(*this, property);
     const auto& v = p.data;

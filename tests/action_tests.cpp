@@ -207,6 +207,14 @@ void testBulkDisable() {
     partial.returned(11);
     partial.verify(activeRows);
     require(partial.phase == Phase::Notice && partial.message.find("Tamper") != std::string::npos, "Partial bulk notice");
+
+    // Access denied (code 13) must surface as a clear administrator notice
+    ActionStatus denied;
+    require(denied.begin(Action::DisableAllProtections, activeRows), "Denied bulk begin");
+    denied.returned(13);
+    denied.verify(activeRows);
+    require(denied.phase == Phase::Notice && denied.message.find("Administrator access") != std::string::npos,
+            "Denied bulk notice");
 }
 
 void testCoreIsolationToggles() {
@@ -281,10 +289,11 @@ void testReadback() {
         const Check invalid{off.group, off.title, state, "Off", {}, {}};
         require(finish(id, off, 0, {invalid}).phase == Phase::Notice, "Contradictory readback confirmed");
     }
-    for (auto code : {10UL, 11UL, 12UL, 1UL, 0xffffffffUL}) {
+    for (auto code : {10UL, 11UL, 12UL, 13UL, 1UL, 0xffffffffUL}) {
         auto result = finish(id, off, code, {on});
         require(result.phase == Phase::Notice, "Command error reported as success");
         require(result.message.starts_with("Skipped") == (code == 10), "Changed prerequisites");
+        require((result.message.find("Administrator access") != std::string::npos) == (code == 13), "Access denied notice");
     }
     for (bool cancelled : {true, false}) {
         ActionStatus status;

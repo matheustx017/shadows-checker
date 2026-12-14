@@ -82,6 +82,7 @@ void testCatalog() {
     for (auto key : {"Turn off", "Turn all off", "Tamper protection is on",
                      "All supported protections in this view are already off.",
                      "All supported protections in this category are already off.",
+                     "Administrator access is required to change this setting.",
                      "This updates your Windows account setting immediately without administrator approval.",
                      "Some protections could not be turned off. Check Tamper protection or Windows Security.",
                      "Turning off {0}…", "{0} is set to Off.", "{0} firewall is off.",

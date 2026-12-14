@@ -19,7 +19,7 @@ public:
 
 private:
     HANDLE child_ = nullptr;
-    std::future<unsigned long> steamChange_;
+    std::future<unsigned long> localChange_;
     bool watching_ = false;
     bool left_ = false;
     bool refresh_ = false;

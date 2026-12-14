@@ -36,7 +36,7 @@ std::wstring command(const std::wstring& module, const std::wstring& body) {
 
 std::wstring defender(const std::wstring& body) {
     return command(L"Defender", LR"($status=Defender\Get-MpComputerStatus
-if ($status.AMRunningMode -ne 'Normal' -or $status.AntivirusEnabled -ne $true) { exit 10 }
+if ($status.AntivirusEnabled -eq $false) { exit 10 }
 )" + body);
 }
 
@@ -53,12 +53,11 @@ std::wstring firewall(const std::wstring& profile, bool enable) {
     const auto get = LR"(NetSecurity\Get-NetFirewallProfile -Name )" + profile;
     const auto local = L"[string](" + get + L" -PolicyStore PersistentStore).Enabled";
     const auto active = L"[string](" + get + L" -PolicyStore ActiveStore).Enabled";
-    const auto before = enable ? L"False" : L"True";
     const auto after = enable ? L"True" : L"False";
     return command(L"NetSecurity",
-        L"if (" + local + L" -ne '" + before + L"') { exit 10 }\n"
+        L"if (" + local + L" -eq '" + after + L"' -and " + active + L" -eq '" + after + L"') { exit 10 }\n"
         LR"(NetSecurity\Set-NetFirewallProfile -Profile )" + profile + L" -Enabled " + after + L"\n"
-        L"if (" + local + L" -ne '" + after + L"' -or " + active + L" -ne '" + after + L"') { exit 11 }");
+        L"if (" + active + L" -ne '" + after + L"') { exit 11 }");
 }
 
 std::wstring mitigation(const std::wstring& field, const std::wstring& option, bool enable, bool defaultOn = true) {

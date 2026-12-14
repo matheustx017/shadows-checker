@@ -1,4 +1,5 @@
 #include "checks.hpp"
+#include "mitigations.hpp"
 #include "steam.hpp"
 
 #include <windows.h>
@@ -69,7 +70,8 @@ Check appsAndFiles() {
         mode.error = RegGetValueW(HKEY_LOCAL_MACHINE, LR"(SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer)",
                                   L"SmartScreenEnabled", RRF_RT_REG_SZ, nullptr, text, &bytes);
         if (mode.error == ERROR_SUCCESS) {
-            if (_wcsicmp(text, L"Warn") == 0 || _wcsicmp(text, L"RequireAdmin") == 0)
+            if (_wcsicmp(text, L"Warn") == 0 || _wcsicmp(text, L"RequireAdmin") == 0 ||
+                _wcsicmp(text, L"Prompt") == 0 || _wcsicmp(text, L"Block") == 0)
                 mode.value = 1;
             else if (_wcsicmp(text, L"Off") == 0)
                 mode.value = 0;
@@ -161,6 +163,16 @@ exit $code
 ")";
 
 std::string systemMitigations() {
+    if (const auto native = mitigations::querySystemMitigationsNative()) {
+        std::string encoded;
+        encoded.reserve(native->size());
+        for (uint8_t state : *native) {
+            // Map 0=NotSet->'1', 1=On->'2', 2=Off->'3' to match addMitigations().
+            encoded.push_back(static_cast<char>('1' + (state <= 2u ? state : 0u)));
+        }
+        return encoded;
+    }
+
     wchar_t system[MAX_PATH]{};
     const auto size = GetSystemDirectoryW(system, MAX_PATH);
     if (size == 0 || size >= MAX_PATH)

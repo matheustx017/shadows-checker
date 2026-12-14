@@ -18,6 +18,7 @@ target_link_libraries(imgui PUBLIC d3d11 dxgi d3dcompiler dwmapi)
 
 add_library(checker STATIC src/checks.hpp src/scan.cpp src/scan.hpp src/model.hpp src/recommendation.hpp
   src/actions.cpp src/actions.hpp src/pages.hpp src/enable.cpp
+  src/mitigations.hpp src/native_actions.cpp src/native_actions.hpp
   src/steam.cpp src/steam.hpp
   src/anti_cheat_startup.cpp src/anti_cheat_startup.hpp
   src/runtimes.cpp src/runtimes.hpp
@@ -25,7 +26,7 @@ add_library(checker STATIC src/checks.hpp src/scan.cpp src/scan.hpp src/model.hp
 target_include_directories(checker PUBLIC src)
 target_compile_features(checker PUBLIC cxx_std_20)
 target_compile_options(checker PRIVATE /W4 /permissive-)
-target_link_libraries(checker PUBLIC advapi32 ole32 oleaut32 wbemuuid PRIVATE dxguid)
+target_link_libraries(checker PUBLIC advapi32 ole32 oleaut32 wbemuuid PRIVATE dxguid shell32)
 
 add_library(dashboard STATIC src/ui.cpp src/ui.hpp src/art.cpp src/art.hpp src/guide.hpp
   src/motion.hpp src/setting_icons.hpp src/theme.cpp src/theme.hpp src/palette.hpp)
@@ -60,6 +61,9 @@ if(BUILD_TESTING)
   add_executable(anti_cheat_startup_tests tests/anti_cheat_startup_tests.cpp)
   target_link_libraries(anti_cheat_startup_tests PRIVATE checker)
   add_test(NAME anti_cheat_startup_tests COMMAND anti_cheat_startup_tests)
+  add_executable(native_action_tests tests/native_action_tests.cpp)
+  target_link_libraries(native_action_tests PRIVATE checker)
+  add_test(NAME native_action_tests COMMAND native_action_tests)
   add_executable(test_preview EXCLUDE_FROM_ALL tests/preview.cpp)
   target_link_libraries(test_preview PRIVATE dashboard)
   add_executable(motion_preview EXCLUDE_FROM_ALL tests/motion_preview.cpp)

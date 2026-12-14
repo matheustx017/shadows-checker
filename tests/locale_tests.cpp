@@ -69,15 +69,34 @@ void testCatalog() {
         if (row.value == "2 listed") covered("{0} listed");
         else if (row.value != "TPM 2.0" && row.value != "UEFI") covered(row.value);
     }
-    for (int i = 1; i <= static_cast<int>(Page::InstalledApps); ++i)
+    for (int i = 1; i <= static_cast<int>(Page::StartupApps); ++i)
         covered(destination(static_cast<Page>(i)).label);
-    for (int i = 1; i <= static_cast<int>(Action::SteamAdmin); ++i) {
+    for (int i = 1; i <= static_cast<int>(Action::DisableSmartScreenStore); ++i) {
         const auto* action = spec(static_cast<Action>(i));
         require(action != nullptr, "Missing action");
         covered(action->title);
         covered(action->button);
         covered(action->description);
     }
+    for (auto key : {"Turn off", "Turn off all", "Tamper protection is on",
+                     "This updates your Windows account setting immediately without administrator approval.",
+                     "Some protections could not be turned off. Check Tamper protection or Windows Security.",
+                     "Turning off {0}…", "{0} is set to Off.", "{0} firewall is off.",
+                     "{0} is set to On. Restart your PC to apply.", "{0} is set to Off. Restart your PC to apply.",
+                     "Windows PowerShell may ask for administrator approval. Restart your PC for this change to take effect.",
+                     "Restart your PC to turn it off.", "The feature is set to on.", "The feature is set to off.",
+                     "Restart your PC for this change to take effect."})
+        covered(key);
+    for (auto key : {"Windows service configuration", "Manual", "Disabled", "Disable",
+                     "{0} is configured to start with Windows.",
+                     "{0} starts on demand rather than with Windows.",
+                     "{0} is disabled and will not start with Windows.",
+                     "No Windows startup service was found for {0}.",
+                     "Windows could not verify the startup settings for {0}.",
+                     "Disabling {0}…",
+                     "{0} is disabled. Restart your PC if the driver is still loaded.",
+                     "Windows could not disable the startup service."})
+        covered(key);
     for (auto key : {"Steam is set to request administrator access for this account.",
                      "Steam is set to request administrator access for all users.",
                      "No local Steam installation was found.", "Steam has conflicting launch settings.",
@@ -132,6 +151,15 @@ void testDynamicText(Language lang) {
     require(tr("Windows lists BattlEye as installed. Some app entries could not be read.") ==
             join(formatLabel(lang,"Windows lists {0} as installed.",{"BattlEye"}),tr("Some app entries could not be read.")),
             "Partial app list");
+    require(tr("Riot Vanguard is configured to start with Windows.") ==
+            formatLabel(lang,"{0} is configured to start with Windows.",{"Riot Vanguard"}),
+            "Anti-cheat startup detail");
+    require(tr("Disabling Riot Vanguard startup…") ==
+            formatLabel(lang,"Disabling {0}…",{tr("Riot Vanguard startup")}),
+            "Anti-cheat disable status");
+    require(tr("Riot Vanguard startup is disabled. Restart your PC if the driver is still loaded.") ==
+            formatLabel(lang,"{0} is disabled. Restart your PC if the driver is still loaded.",{tr("Riot Vanguard startup")}),
+            "Anti-cheat disabled confirmation");
 #ifndef SHADOWS_CHECKS_ONLY
     require(tr("AIO target  14.52.37029.0   ·   Latest GitHub release") ==
             formatLabel(lang,"AIO target  {0}   ·   {1}",{"14.52.37029.0",tr("Latest GitHub release")}),
@@ -147,6 +175,21 @@ void testDynamicText(Language lang) {
     action.returned(0);
     action.verify({{Group::Firewall,"Public network",State::On,"On",{}, {}}});
     require(tr(action.message) == formatLabel(lang,"{0} firewall is on.",{tr("Public network")}), "Action result");
+    action.clear();
+    require(action.begin(Action::DisablePublic,{{Group::Firewall,"Public network (active)",State::On,"On",{}, {}}}),
+            "Expected public profile disable action");
+    require(tr(action.message) == formatLabel(lang,"Turning off {0}…",{tr("Public network")}), "Disable in progress");
+    action.returned(0);
+    action.verify({{Group::Firewall,"Public network",State::Off,"Off",{}, {}}});
+    require(tr(action.message) == formatLabel(lang,"{0} firewall is off.",{tr("Public network")}), "Disable result");
+    action.clear();
+    require(action.begin(Action::DisableMemoryIntegrity,{{Group::Core,"Memory integrity",State::On,"Running",{}, {}}}),
+            "Expected memory integrity disable action");
+    require(tr(action.message) == formatLabel(lang,"Turning off {0}…",{tr("Memory integrity")}), "Core disable in progress");
+    action.returned(0);
+    action.verify({{Group::Core,"Memory integrity",State::Info,"Set to off",{}, {}}});
+    require(tr(action.message) == formatLabel(lang,"{0} is set to Off. Restart your PC to apply.",{tr("Memory integrity")}),
+            "Core disable result");
 }
 
 void testLanguagesAndSearch() {

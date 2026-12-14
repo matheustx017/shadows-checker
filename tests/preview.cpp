@@ -116,7 +116,8 @@ int wmain(int argc, wchar_t** argv) {
         }
     } else if (category) dashboard.filter.group = static_cast<Group>(category - 1);
     if (argc >= 7 && std::wcscmp(argv[6],L"confirm")==0)
-        dashboard.pending = dashboard.filter.group == Group::Apps ? Action::SteamAdmin : Action::Cloud;
+        dashboard.pending = dashboard.filter.group == Group::Apps ? Action::SteamAdmin :
+                            dashboard.filter.group == Group::Core ? Action::DisableVanguard : Action::Cloud;
     if (argc >= 7 && std::wcscmp(argv[6],L"steam")==0)
         dashboard.expanded = steamAdminTitle;
     if (argc >= 7 && argv[6][0] == L'1')

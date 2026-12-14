@@ -116,6 +116,11 @@ inline void settingIcon(std::string_view title, Group group, ImVec2 center, floa
         line({{8,8.5f},{8,12.5f}});
         dot(15,11.5f,1.1f);
         dot(17.5f,9,1.1f);
+    } else if (title == "Riot Vanguard startup" || title == "FACEIT Anti-Cheat startup" ||
+               title == "EA Javelin Anticheat startup") {
+        line({{12,3},{12,11}});
+        d->PathArcTo(p(12,13),7.5f*u,-.92f,4.06f,24);
+        d->PathStroke(color,pen);
     } else if (title == "Antivirus health") {
         shield();
         line({{8.5f,11.5f},{15.5f,11.5f}});

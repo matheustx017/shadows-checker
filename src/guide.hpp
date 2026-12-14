@@ -39,6 +39,12 @@ inline std::string_view guidance(std::string_view title) {
          "The list helps Windows stop drivers with known security flaws from loading on your PC."},
         {"Kernel-mode anti-cheat",
          "Games can bundle anti-cheat software without a separate app entry. App listings cannot tell you whether a driver is running."},
+        {"Riot Vanguard startup",
+         "Prevents Riot Vanguard from loading when Windows starts. To play Riot games again, re-enable the vgk and vgc services or repair Riot Vanguard."},
+        {"FACEIT Anti-Cheat startup",
+         "Prevents FACEIT Anti-Cheat from loading when Windows starts. To play on FACEIT again, re-enable the FACEIT services or reinstall FACEIT Anti-Cheat."},
+        {"EA Javelin Anticheat startup",
+         "Prevents EA Javelin Anticheat from starting with Windows. To play EA games again, re-enable EAAntiCheatService or repair EA Javelin Anticheat."},
 
         {"Antivirus health",
          "In Windows Security, open Manage providers to see which antivirus is protecting your PC."},

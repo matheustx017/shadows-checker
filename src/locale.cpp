@@ -14,7 +14,9 @@ constexpr Phrase phrases[] = {
 #include "locale/device.inc"
 #include "locale/protection.inc"
 #include "locale/additions.inc"
+#include "locale/anticheat_startup.inc"
 #include "locale/steam.inc"
+#include "locale/toggles.inc"
 #ifndef SHADOWS_CHECKS_ONLY
 #include "locale/runtimes.inc"
 #include "locale/directx.inc"

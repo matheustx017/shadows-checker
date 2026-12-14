@@ -527,6 +527,27 @@ void Dashboard::list(const Results& checks, float x, float y, float w, float h, 
         base.glyph(Icon::Close,badgeX+55,y+18,15,ui::IsItemHovered() ? pal.text : pal.muted);
         tip(renderer,"Clear status filter");
     }
+    const Action bulk = bulkDisableAction(filter.group,checks);
+    if (bulk != Action::None) {
+        const auto* bulkSpec = spec(bulk);
+        const float minLeft = selected ? badgeX+78 : badgeX+44;
+        const float bulkW = std::max(114.f,base.measure(medium,15,bulkSpec->button).x+44);
+        const float bx = sx-bulkW-10;
+        if (bx >= minLeft) {
+            ui::BeginDisabled(running);
+            if (base.button("disableAll",bx,y,bulkW,36)) pending = bulk;
+            const float hot = fade("disableAllOver",ui::IsItemHovered());
+            const bool keyFocus = ui::IsItemFocused() && ui::GetIO().NavVisible;
+            const Color tint = running ? pal.subtle : pal.danger;
+            base.box(bx,y,bulkW,36,alpha(tint,running ? .06f : .14f+.12f*hot),8);
+            base.outline(bx,y,bulkW,36,keyFocus ? pal.text : alpha(tint,.40f+.35f*hot),8);
+            base.glyph(Icon::Alert,bx+16,y+18,15,tint);
+            base.text(medium,15,bx+32,y+18,running ? pal.subtle : mix(pal.danger,pal.text,pal.light ? .0f : .35f+.30f*hot),
+                      bulkSpec->button,false,bulkW-42);
+            tip(renderer,bulkSpec->description);
+            ui::EndDisabled();
+        }
+    }
     const float top = y+49;
     const float area = h-49;
     ui::SetCursorScreenPos(base.p(x,top));
@@ -577,16 +598,15 @@ void Dashboard::list(const Results& checks, float x, float y, float w, float h, 
                 c.text(medium,16,x+w*.5f,center+31,pal.accent,"Clear filters",true);
             }
         }
+        constexpr float toggleWidth = 54.f;
         std::array<int,groupNames.size()> remaining{};
-        std::array<float,groupNames.size()> statusColumn{}, actionColumn{};
+        std::array<float,groupNames.size()> statusColumn{};
         for (auto* visible : visibleRows) {
             const auto& row = *visible;
             const int index = static_cast<int>(row.group);
             ++remaining[index];
-            if (const auto* control = offer(row)) {
+            if (offer(row))
                 statusColumn[index] = std::max(statusColumn[index],c.measure(medium,16,row.value.c_str()).x+37);
-                actionColumn[index] = std::max(actionColumn[index],c.measure(medium,16,control->button).x+28);
-            }
         }
         int previous = -1, ordinal = 0;
         for (auto* visible : visibleRows) {
@@ -606,7 +626,8 @@ void Dashboard::list(const Results& checks, float x, float y, float w, float h, 
             ui::PushID(row.title.c_str());
             const float tagWidth = std::max(68.f,c.measure(medium,16,row.value.c_str()).x+37);
             const auto* control = offer(row);
-            const float commandW = control ? std::max(88.f,actionColumn[group]) : 0;
+            const float commandW = !control ? 0 : control->isToggle() ? toggleWidth :
+                std::max(88.f,c.measure(medium,16,control->button).x+28);
             const float tagX = x+w-tagWidth-46;
             const float commandX = x+w-46-std::max(tagWidth,statusColumn[group])-commandW-16;
             const float inset = w<670 ? 50.f : 55.f;
@@ -674,9 +695,36 @@ void Dashboard::list(const Results& checks, float x, float y, float w, float h, 
                 if (c.button("control",commandX,mid-16,commandW,32)) pending = control->id;
                 const float hot = fade("commandOver",ui::IsItemHovered());
                 const bool keyFocus = ui::IsItemFocused() && ui::GetIO().NavVisible;
-                c.box(commandX,mid-16,commandW,32,alpha(pal.accent,.10f+.12f*hot),7);
-                c.outline(commandX,mid-16,commandW,32,keyFocus ? pal.text : alpha(pal.accent,.25f+.45f*hot),7);
-                c.text(medium,16,commandX+commandW/2,mid,running ? pal.subtle : pal.accent,control->button,true);
+                if (control->isToggle()) {
+                    const bool isOn = control->currentOn();
+                    auto& knob = *ui::GetStateStorage()->GetFloatRef(ui::GetID("toggleState"),-1.f);
+                    const float target = isOn ? 1.f : 0.f;
+                    if (knob < 0.f || reducedMotion) knob = target;
+                    else {
+                        knob += (target-knob)*(1-std::exp(-24*std::min(.045f,io.DeltaTime)));
+                        if (std::abs(knob-target)<.01f) knob = target;
+                        else animating = true;
+                    }
+                    constexpr float pillW = 46.f, pillH = 24.f;
+                    const float px = commandX+(commandW-pillW)*.5f, py = mid-pillH*.5f;
+                    const Color offTrack = alpha(pal.muted,pal.light ? .16f : .20f);
+                    const Color onTrack = running ? alpha(pal.primary,.45f) : pal.primary;
+                    if (knob > .99f && !running) c.gradient(px,py,pillW,pillH,pal.primary,pal.primaryEnd,12);
+                    else c.box(px,py,pillW,pillH,mix(offTrack,onTrack,knob),12);
+                    if (hot > 0.f && !running)
+                        c.box(px,py,pillW,pillH,alpha(isOn ? pal.onPrimary : pal.accent,.12f*hot),12);
+                    const Color ring = mix(mix(pal.muted,pal.accent,hot),alpha(pal.onPrimary,.18f),knob);
+                    c.outline(px,py,pillW,pillH,ring,12);
+                    if (keyFocus) c.outline(px-2,py-2,pillW+4,pillH+4,pal.text,14);
+                    const float radius = (8.f + .5f*hot)*c.s;
+                    const Color thumb = running ? pal.subtle :
+                        mix(mix(pal.muted,pal.text,.55f+.45f*hot),pal.onPrimary,knob);
+                    c.dl->AddCircleFilled(c.p(px+12.f+knob*22.f,mid),radius,thumb,24);
+                } else {
+                    c.box(commandX,mid-16,commandW,32,alpha(pal.accent,.10f+.12f*hot),7);
+                    c.outline(commandX,mid-16,commandW,32,keyFocus ? pal.text : alpha(pal.accent,.25f+.45f*hot),7);
+                    c.text(medium,16,commandX+commandW/2,mid,running ? pal.subtle : pal.accent,control->button,true);
+                }
                 tip(renderer,control->description);
                 ui::EndDisabled();
             }
@@ -985,16 +1033,28 @@ void Dashboard::confirmation(const Results& checks, bool running) {
     const auto size = ui::GetIO().DisplaySize;
     constexpr float w = 504;
     const auto* target = eligible(pending,checks);
-    const bool enabled = !running && target;
+    const bool enabled = !running && canRequest(pending,checks);
+    const bool disabling = item->kind == ActionKind::Disable || pending == Action::DisableSmartAppControl;
+    const bool steam = pending==Action::SteamAdmin || pending==Action::DisableSteamAdmin;
+    const bool storeSmartScreen = pending==Action::SmartScreenStore || pending==Action::DisableSmartScreenStore;
+    bool tamperOn = false;
+    if (isDefenderDisable(pending)) {
+        for (const auto& row : checks)
+            if (row.group==Group::Antivirus && row.title=="Tamper protection" && row.state==State::On)
+                tamperOn = true;
+    }
     const char* note = !enabled ? "The current reading no longer allows this request. Cancel and check the latest results." :
-        pending==Action::SteamAdmin ? "Fully exit and reopen Steam for this change to take effect." :
+        steam ? "Fully exit and reopen Steam for this change to take effect." :
+        storeSmartScreen ? "This updates your Windows account setting immediately without administrator approval." :
+        item->restartRequired ? "Windows PowerShell may ask for administrator approval. Restart your PC for this change to take effect." :
         "Windows PowerShell may ask for administrator approval. The checker will refresh when the action finishes.";
     const Canvas measure{s,renderer};
     const float bodyEnd = 104+measure.measure(regular,18,item->description,w-52).y;
     const char* path = target && !target->executable.empty() ? target->executable.c_str() : nullptr;
     const float pathHeight = path ? 12+measure.measure(regular,15,path,w-52).y : 0.f;
-    const float noteTop = bodyEnd+pathHeight+(pending==Action::Cloud ? 54 : 12);
-    const float h = std::max(pending==Action::Cloud ? 322.f : 284.f,
+    const float extraBand = pending==Action::Cloud ? 54.f : tamperOn ? 58.f : 12.f;
+    const float noteTop = bodyEnd+pathHeight+extraBand;
+    const float h = std::max((pending==Action::Cloud || tamperOn) ? 328.f : 284.f,
                             noteTop+measure.measure(regular,16,note,w-52).y+83);
     ui::SetNextWindowSize({w*s,h*s});
     ui::SetNextWindowPos({size.x/2,size.y/2},ImGuiCond_Always,{.5f,.5f});
@@ -1005,12 +1065,13 @@ void Dashboard::confirmation(const Results& checks, bool running) {
         const float x = ui::GetWindowPos().x/s;
         const float y = ui::GetWindowPos().y/s;
         const float intro = popupIntro();
+        const Color badgeColor = disabling ? pal.status[1] : pal.accent;
         c.gradient(x,y,w,h,pal.popup,pal.surface,14);
-        c.outline(x,y,w,h,alpha(pal.accent,.34f),14);
+        c.outline(x,y,w,h,alpha(badgeColor,.34f),14);
         const int content = c.dl->VtxBuffer.Size;
-        c.box(x+26,y+18,32,32,alpha(pal.accent,.13f),9);
-        c.glyph(Icon::Antivirus,x+42,y+34,21,pal.accent);
-        c.text(medium,16,x+69,y+34,pal.accent,"Confirm action on this PC");
+        c.box(x+26,y+18,32,32,alpha(badgeColor,.13f),9);
+        c.glyph(disabling ? Icon::Alert : Icon::Antivirus,x+42,y+34,21,badgeColor);
+        c.text(medium,16,x+69,y+34,badgeColor,"Confirm action on this PC");
         const char* title = pending==Action::QuickScan ? "Run a Defender quick scan" :
                             pending==Action::Update ? "Update security intelligence" : item->title.data();
         c.text(bold,24,x+26,y+74,pal.text,title,false,w-56);
@@ -1026,6 +1087,24 @@ void Dashboard::confirmation(const Results& checks, bool running) {
             c.text(medium,16,x+26,cy,pal.muted,"Automatic sample submission",false,w-68-chipWidth);
             c.box(x+w-26-chipWidth,cy-13,chipWidth,26,alpha(pal.accent,.12f),7);
             c.text(medium,16,x+w-26-chipWidth*.5f,cy,pal.accent,mode,true);
+        } else if (tamperOn) {
+            const float cy = y+bodyEnd+28;
+            const char* linkLabel = "Windows Security";
+            const float linkW = c.measure(medium,15,linkLabel).x+36;
+            const float linkX = x+w-26-linkW;
+            c.box(x+26,cy-17,w-52,34,alpha(pal.status[1],.10f),8);
+            c.outline(x+26,cy-17,w-52,34,alpha(pal.status[1],.34f),8);
+            c.glyph(Icon::Alert,x+42,cy,15,pal.status[1]);
+            c.text(medium,15,x+56,cy,pal.status[1],"Tamper protection is on",false,linkX-x-66);
+            if (c.button("openTamper",linkX,cy-14,linkW-4,28)) {
+                page = Page::ThreatSettings;
+                pending = Action::None;
+                ui::CloseCurrentPopup();
+            }
+            const float hot = fade("openTamperOver",ui::IsItemHovered());
+            c.box(linkX,cy-14,linkW-4,28,alpha(pal.status[1],.14f+.12f*hot),6);
+            c.text(medium,14,linkX+10,cy,mix(pal.status[1],pal.text,hot),linkLabel);
+            c.glyph(Icon::Out,linkX+linkW-18,cy,13,pal.status[1]);
         }
         c.wrap(regular,16,x+26,y+noteTop,w-52,enabled ? pal.muted : pal.status[1],note);
         c.box(x+26,y+h-72,w-52,1,pal.border);
@@ -1035,7 +1114,8 @@ void Dashboard::confirmation(const Results& checks, bool running) {
             const bool clicked = c.button(label,left,top,126,38);
             const float hot = fade(label,ui::IsItemHovered());
             if (primary && enabled)
-                c.gradient(left,top,126,38,pal.primary,pal.primaryEnd,8);
+                c.gradient(left,top,126,38,disabling ? pal.danger : pal.primary,
+                           disabling ? pal.dangerEnd : pal.primaryEnd,8);
             else c.box(left,top,126,38,pal.border,8);
             c.box(left,top,126,38,alpha(pal.text,.10f*hot),8);
             c.text(medium,17,left+63,top+19,!primary ? pal.text : enabled ? pal.onPrimary : pal.muted,label,true,116);

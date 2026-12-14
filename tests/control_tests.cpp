@@ -42,14 +42,14 @@ void exercise(float scale) {
         frame();
     };
     auto ask = [&] {
-        click(910,414);
+        click(930,414);
         frame(3);
         check(ui.pending==Action::Private && ui.requested==Action::None,"Expected confirmation only");
     };
 
     frame(10);
     busy = true;
-    click(910,414);
+    click(930,414);
     check(ui.pending==Action::None && ui.requested==Action::None,"Action during scan");
     busy = false;
     ask();
@@ -75,7 +75,7 @@ void exercise(float scale) {
     check(ui.status.begin(ui.requested,rows),"Pending operation lost");
     frame();
     check(ui.requested==Action::None,"Request was repeated");
-    click(910,414);
+    click(930,414);
     check(ui.pending==Action::None,"Duplicate operation");
     ui.status.returned(0);
     frame();
@@ -86,9 +86,32 @@ void exercise(float scale) {
     frame();
     check(ui.status.phase==Phase::Confirmed,"Missing verified result");
 
-    // Reopening after a previous confirmation must never carry that choice over.
+    // Toggle the now-enabled firewall profile OFF via its toggle switch.
+    ui.status.clear();
+    frame(4);
+    click(930,414);
+    frame(3);
+    check(ui.pending==Action::DisablePrivate && ui.requested==Action::None,"Expected disable confirmation");
+    press(ImGuiKey_Enter);
+    check(ui.pending==Action::None && ui.requested==Action::None,"Disable modal default must cancel");
+    click(930,414);
+    frame(3);
+    press(ImGuiKey_RightArrow);
+    frame(2);
+    io.AddKeyEvent(ImGuiKey_Enter,true);
+    frame();
+    check(ui.requested==Action::DisablePrivate && ui.pending==Action::None,"Disable keyboard confirmation failed");
+    io.AddKeyEvent(ImGuiKey_Enter,false);
+    check(ui.status.begin(Action::DisablePrivate,rows),"Disable operation did not start");
+    ui.status.returned(0);
     rows[0].state = State::Off;
     rows[0].value = "Off";
+    ui.status.verify(rows);
+    frame();
+    check(ui.status.phase==Phase::Confirmed,"Disable result not verified");
+    ui.status.clear();
+
+    // Reopening after a previous confirmation must never carry that choice over.
     ask();
     press(ImGuiKey_Enter);
     check(ui.pending==Action::None && ui.requested==Action::None,"Previous confirmation retained focus");
@@ -102,15 +125,67 @@ void exercise(float scale) {
     frame();
     check(ui.requested==Action::None,"Repeated keyboard request");
 
-    rows = {{Group::Apps,steamAdminTitle,State::Info,"Off","Saved setting.","Windows compatibility settings",
+    // Core isolation toggle (Running -> Disable -> Set to off -> Enable)
+    rows = {{Group::Core,"Memory integrity",State::On,"Running","HVCI is running.","Win32_DeviceGuard"}};
+    frame(4);
+    click(895,414);
+    frame(3);
+    check(ui.pending==Action::DisableMemoryIntegrity && ui.requested==Action::None,"Core isolation toggle did not request disable");
+    press(ImGuiKey_RightArrow);
+    frame(2);
+    io.AddKeyEvent(ImGuiKey_Enter,true);
+    frame();
+    check(ui.requested==Action::DisableMemoryIntegrity && ui.pending==Action::None,"Core isolation disable confirm failed");
+    io.AddKeyEvent(ImGuiKey_Enter,false);
+    rows[0] = {Group::Core,"Memory integrity",State::Info,"Set to off","Restart your PC.","Win32_DeviceGuard"};
+    frame(4);
+    click(895,414);
+    frame(3);
+    check(ui.pending==Action::MemoryIntegrity && ui.requested==Action::None,"Core isolation toggle did not request enable");
+    press(ImGuiKey_Escape);
+
+    // Exploit protection toggle from Default (on) -> Disable
+    rows = {{Group::Exploit,"Control flow guard (CFG)",State::On,"Default (on)","Windows default.","Get-ProcessMitigation -System"}};
+    frame(4);
+    click(880,414);
+    frame(3);
+    check(ui.pending==Action::DisableCfg && ui.requested==Action::None,"Exploit protection toggle did not request disable");
+    press(ImGuiKey_Escape);
+
+    // Overview "Turn off all" bulk button in the results header bar
+    click(755,318);
+    frame(3);
+    check(ui.pending==Action::DisableAllProtections && ui.requested==Action::None,"Bulk Turn off all button missed");
+    press(ImGuiKey_RightArrow);
+    frame(2);
+    io.AddKeyEvent(ImGuiKey_Enter,true);
+    frame();
+    check(ui.requested==Action::DisableAllProtections && ui.pending==Action::None,"Bulk confirmation failed");
+    io.AddKeyEvent(ImGuiKey_Enter,false);
+    frame();
+
+    // Defender disable with Tamper protection On shows warning and Windows Security shortcut
+    rows = {
+        {Group::Antivirus,"Real-time protection",State::On,"On","Scanning.","Defender status"},
+        {Group::Antivirus,"Tamper protection",State::On,"On","Restricts changes.","Defender status"}
+    };
+    frame(4);
+    click(930,414);
+    frame(3);
+    check(ui.pending==Action::DisableRealTime,"Real-time toggle did not open confirmation");
+    press(ImGuiKey_Escape);
+
+    // Steam toggle ON and OFF (user account), inert for all-users
+    rows = {{Group::Apps,steamAdminTitle,State::Info,"Off",
+             "Steam is not set to request administrator access by default.","Windows compatibility settings",
              R"(D:\Games\Steam\steam.exe)"}};
     frame();
-    click(910,414);
+    click(930,414);
     frame(3);
     check(ui.pending==Action::SteamAdmin && ui.requested==Action::None,"Steam must require confirmation");
     press(ImGuiKey_Escape);
     check(ui.pending==Action::None && ui.requested==Action::None,"Steam cancellation submitted a request");
-    click(910,414);
+    click(930,414);
     frame(3);
     press(ImGuiKey_RightArrow);
     frame(2);
@@ -119,9 +194,36 @@ void exercise(float scale) {
     check(ui.requested==Action::SteamAdmin && ui.pending==Action::None,"Wrong Steam confirmation");
     io.AddKeyEvent(ImGuiKey_Enter,false);
     rows[0].value = "On";
+    rows[0].detail = "Steam is set to request administrator access for this account.";
+    frame();
+    click(930,414);
+    frame(3);
+    check(ui.pending==Action::DisableSteamAdmin && ui.requested==Action::None,"Enabled per-user Steam should toggle off");
+    press(ImGuiKey_Escape);
+    rows[0].detail = "Steam is set to request administrator access for all users.";
+    frame();
+    click(930,414);
+    check(ui.pending==Action::None && ui.requested==Action::None,"All-users Steam setting should not be toggleable");
+
+    rows = {{Group::Core,"Riot Vanguard startup",State::Info,"On","Riot Vanguard is configured to start with Windows.","Windows service configuration"}};
     frame();
     click(910,414);
-    check(ui.pending==Action::None && ui.requested==Action::None,"Enabled Steam setting still actionable");
+    frame(3);
+    check(ui.pending==Action::DisableVanguard && ui.requested==Action::None,"Vanguard startup must require confirmation");
+    press(ImGuiKey_Escape);
+    check(ui.pending==Action::None && ui.requested==Action::None,"Vanguard cancellation submitted a request");
+    click(910,414);
+    frame(3);
+    press(ImGuiKey_RightArrow);
+    frame(2);
+    io.AddKeyEvent(ImGuiKey_Enter,true);
+    frame();
+    check(ui.requested==Action::DisableVanguard && ui.pending==Action::None,"Wrong Vanguard confirmation");
+    io.AddKeyEvent(ImGuiKey_Enter,false);
+    rows[0].value = "Disabled";
+    frame();
+    click(910,414);
+    check(ui.pending==Action::None && ui.requested==Action::None,"Disabled Vanguard startup still actionable");
 
     rows = {{Group::Device,"Secure Boot",State::Off,"Off","Firmware.","Example"}};
     frame();

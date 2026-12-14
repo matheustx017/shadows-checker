@@ -18,7 +18,7 @@ bool openPage(HWND owner, const wchar_t* uri) {
 }
 
 HANDLE startApproved(HWND owner, Action action, ActionStatus& result) {
-    const auto args = enableCommand(action);
+    const auto args = actionCommand(action);
     wchar_t system[MAX_PATH]{};
     const auto length = GetSystemDirectoryW(system,MAX_PATH);
     if (!length || length >= MAX_PATH || args.empty()) {
@@ -104,9 +104,14 @@ void ControlHost::dispatch(HWND owner, Dashboard& view, Scan& scan) {
     if (view.requested==Action::None || scan.running() || status.busy()) return;
     if (status.begin(view.requested,scan.results())) {
         watching_ = refresh_ = false;
-        if (view.requested == Action::SteamAdmin) {
+        if (view.requested == Action::SteamAdmin || view.requested == Action::DisableSteamAdmin) {
             // Keep this per-user preference in the checker's own account.
-            try { steamChange_ = std::async(std::launch::async,enableSteamAdmin,status.executable); }
+            const auto fn = view.requested == Action::SteamAdmin ? enableSteamAdmin : disableSteamAdmin;
+            try { steamChange_ = std::async(std::launch::async,fn,status.executable); }
+            catch (const std::system_error&) { status.failedToStart(false); }
+        } else if (view.requested == Action::SmartScreenStore || view.requested == Action::DisableSmartScreenStore) {
+            const bool enable = view.requested == Action::SmartScreenStore;
+            try { steamChange_ = std::async(std::launch::async,setStoreSmartScreen,enable); }
             catch (const std::system_error&) { status.failedToStart(false); }
         } else child_ = startApproved(owner,view.requested,status);
     }

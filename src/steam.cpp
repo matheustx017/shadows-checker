@@ -81,6 +81,7 @@ struct Preference {
               "Windows compatibility settings"};
     std::filesystem::path path;
     std::wstring userFlags;
+    bool allUsers = false;
 };
 
 Preference inspect() {
@@ -122,6 +123,7 @@ Preference inspect() {
                  enabled ? "Steam is set to request administrator access for this account." :
                            "Steam is not set to request administrator access by default.";
     result.userFlags = *user;
+    result.allUsers = allUsers;
     return result;
 }
 } // namespace
@@ -139,6 +141,41 @@ unsigned long enableSteamAdmin(std::string_view expectedExecutable) {
     flags += adminFlag;
     const auto bytes = static_cast<DWORD>((flags.size()+1)*sizeof(wchar_t));
     return RegSetKeyValueW(HKEY_CURRENT_USER,layers,current.path.c_str(),REG_SZ,flags.c_str(),bytes)
+        == ERROR_SUCCESS ? 0 : 12;
+}
+
+unsigned long disableSteamAdmin(std::string_view expectedExecutable) {
+    auto current = inspect();
+    if (current.row.state != State::Info || current.row.value != "On" ||
+        current.allUsers || current.row.executable != expectedExecutable ||
+        !hasFlag(current.userFlags,adminFlag)) return 10;
+
+    constexpr auto space = L" \t\r\n";
+    std::wstring_view remaining = current.userFlags;
+    std::wstring cleaned;
+    bool hasOther = false;
+    while (!remaining.empty()) {
+        const auto start = remaining.find_first_not_of(space);
+        if (start == remaining.npos) break;
+        remaining.remove_prefix(start);
+        const auto end = remaining.find_first_of(space);
+        const auto token = remaining.substr(0,end);
+        const bool isAdmin = token.size() == adminFlag.size() &&
+            !_wcsnicmp(token.data(),adminFlag.data(),adminFlag.size());
+        if (!isAdmin) {
+            if (!cleaned.empty()) cleaned += L' ';
+            cleaned += token;
+            if (token != L"~") hasOther = true;
+        }
+        if (end == remaining.npos) break;
+        remaining.remove_prefix(end);
+    }
+    if (!hasOther) {
+        const auto error = RegDeleteKeyValueW(HKEY_CURRENT_USER,layers,current.path.c_str());
+        return (error == ERROR_SUCCESS || error == ERROR_FILE_NOT_FOUND) ? 0 : 12;
+    }
+    const auto bytes = static_cast<DWORD>((cleaned.size()+1)*sizeof(wchar_t));
+    return RegSetKeyValueW(HKEY_CURRENT_USER,layers,current.path.c_str(),REG_SZ,cleaned.c_str(),bytes)
         == ERROR_SUCCESS ? 0 : 12;
 }
 } // namespace shadows

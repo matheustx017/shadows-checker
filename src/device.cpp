@@ -1,5 +1,6 @@
 #include "checks.hpp"
 #include "anti_cheat.hpp"
+#include "anti_cheat_startup.hpp"
 #include "system_library.hpp"
 #include "wmi.hpp"
 
@@ -142,12 +143,28 @@ Check capabilities(const wmi::Row& row) {
 Check vbs(const wmi::Row& row) {
     constexpr auto title = "Virtualization-based security";
     const auto status = row.number(L"VirtualizationBasedSecurityStatus");
-    if (status == 2u)
+    const auto saved = setting(L"SYSTEM\\CurrentControlSet\\Control\\DeviceGuard", L"EnableVirtualizationBasedSecurity");
+    if (status == 2u) {
+        if (saved == 0u)
+            return {core, title, State::Info, "Set to off",
+                    "Virtualization-based security (VBS) is running. Restart your PC to turn it off.", deviceGuard};
         return {core, title, State::On, "Running", "Virtualization-based security (VBS) is running.", deviceGuard};
-    if (status == 1u)
+    }
+    if (status == 1u) {
+        if (saved == 0u)
+            return {core, title, State::Info, "Set to off",
+                    "The feature is set to off. Restart your PC for this change to take effect.", deviceGuard};
+        if (saved == 1u)
+            return {core, title, State::Info, "Set to on",
+                    "VBS is enabled in settings but is not running.", deviceGuard};
         return {core, title, State::Off, "Not running", "VBS is enabled in settings but is not running.", deviceGuard};
-    if (status == 0u)
+    }
+    if (status == 0u) {
+        if (saved == 1u)
+            return {core, title, State::Info, "Set to on",
+                    "The feature is set to on. Restart your PC for this change to take effect.", deviceGuard};
         return {core, title, State::Off, "Off", "Windows reports that VBS is disabled.", deviceGuard};
+    }
     return {core, title, State::Unknown, "Unknown", status ? "Unrecognized VBS status." : row.reason(), deviceGuard};
 }
 
@@ -163,12 +180,22 @@ Check isolationService(const wmi::Row& row, bool stack, unsigned build) {
     const auto id = stack ? 5u : 2u;
     if (stack && includes(*running, 6))
         return {core, title, State::Info, "Audit mode", "Windows is auditing kernel stack protection without enforcing it.", deviceGuard};
-    if (includes(*running, id))
-        return {core, title, State::On, "Running",
-                stack ? "Hardware-enforced stack protection is running for kernel code."
-                      : "Hypervisor-protected code integrity (HVCI) is running.", deviceGuard};
+    const auto saved = setting(
+        stack ? L"SYSTEM\\CurrentControlSet\\Control\\DeviceGuard\\Scenarios\\KernelShadowStacks"
+              : L"SYSTEM\\CurrentControlSet\\Control\\DeviceGuard\\Scenarios\\HypervisorEnforcedCodeIntegrity",
+        L"Enabled");
+    if (includes(*running, id)) {
+        const std::string base = stack ? "Hardware-enforced stack protection is running for kernel code."
+                                       : "Hypervisor-protected code integrity (HVCI) is running.";
+        if (saved == 0u)
+            return {core, title, State::Info, "Set to off", base + " Restart your PC to turn it off.", deviceGuard};
+        return {core, title, State::On, "Running", base, deviceGuard};
+    }
+    if (saved == 1u)
+        return {core, title, State::Info, "Set to on",
+                "The feature is set to on. Restart your PC for this change to take effect.", deviceGuard};
     const auto configured = row.numbers(L"SecurityServicesConfigured");
-    if (configured && (includes(*configured, id) || (stack && includes(*configured, 6))))
+    if (saved != 0u && configured && (includes(*configured, id) || (stack && includes(*configured, 6))))
         return {core, title, State::Off, "Not running", "The feature is configured but is not running.", deviceGuard};
     return {core, title, State::Off, "Not running",
             stack ? "Windows reports no active kernel stack protection. It requires compatible hardware and memory integrity."
@@ -248,8 +275,11 @@ Results deviceChecks() {
     const auto guard = wmi::first(L"ROOT\\Microsoft\\Windows\\DeviceGuard",
         L"SELECT AvailableSecurityProperties, VirtualizationBasedSecurityStatus, SecurityServicesRunning, "
         L"SecurityServicesConfigured FROM Win32_DeviceGuard");
-    return {tpm, secureBoot(type), tpmReady(tpm), firmware(type), bitLocker(), capabilities(guard),
-            vbs(guard), isolationService(guard, false, build), isolationService(guard, true, build),
-            lsa(build), blocklist(), antiCheatApps()};
+    Results rows{tpm, secureBoot(type), tpmReady(tpm), firmware(type), bitLocker(), capabilities(guard),
+                 vbs(guard), isolationService(guard, false, build), isolationService(guard, true, build),
+                 lsa(build), blocklist(), antiCheatApps()};
+    auto startup = antiCheatStartupChecks();
+    rows.insert(rows.end(), std::make_move_iterator(startup.begin()), std::make_move_iterator(startup.end()));
+    return rows;
 }
 } // namespace shadows

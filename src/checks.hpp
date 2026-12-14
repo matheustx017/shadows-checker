@@ -26,5 +26,6 @@ unsigned windowsBuild(); // 0 if Windows did not report a build number
 Results deviceChecks();
 Results protectionChecks();
 Results appChecks();
+unsigned long setStoreSmartScreen(bool enable);
 
 } // namespace shadows

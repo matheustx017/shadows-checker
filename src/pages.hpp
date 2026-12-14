@@ -1,5 +1,6 @@
 #pragma once
 
+#include "anti_cheat_startup.hpp"
 #include "checks.hpp"
 #include "steam.hpp"
 
@@ -7,7 +8,7 @@ namespace shadows {
 
 enum class Page {
     None, Home, Device, Processor, Encryption, Core, Threat, ThreatSettings, History,
-    Ransomware, Firewall, Apps, Reputation, SmartApp, Exploit, Recovery, InstalledApps
+    Ransomware, Firewall, Apps, Reputation, SmartApp, Exploit, Recovery, InstalledApps, StartupApps
 };
 
 struct Destination {
@@ -32,6 +33,7 @@ inline constexpr Destination destination(Page page) {
     case Page::Encryption:     return {L"ms-settings:deviceencryption",            "Device encryption"};
     case Page::Core:           return {L"windowsdefender://coreisolation/",        "Core isolation"};
     case Page::InstalledApps:  return {L"ms-settings:appsfeatures",                "Installed apps"};
+    case Page::StartupApps:    return {L"ms-settings:startupapps",                 "Startup apps"};
     case Page::Threat:         return {L"windowsdefender://threat/",               "Virus & threats"};
     case Page::ThreatSettings: return {L"windowsdefender://threatsettings/",       "Virus & threat settings"};
     case Page::History:        return {L"windowsdefender://history",               "Protection history"};
@@ -67,6 +69,8 @@ inline Page pageFor(const Check& row) {
         return Page::Device;
     case Group::Core:
         if (title == "Kernel-mode anti-cheat") return Page::InstalledApps;
+        if (title == vanguardStartupTitle || title == faceitStartupTitle || title == eaJavelinStartupTitle)
+            return Page::StartupApps;
         return unsupported ? Page::Device : Page::Core;
     case Group::Antivirus:
         if (unsupported) return Page::Threat;

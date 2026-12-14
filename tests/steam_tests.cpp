@@ -63,6 +63,15 @@ LSTATUS write(HKEY hive, LPCWSTR key, LPCWSTR name, DWORD type, const void* data
     return ERROR_SUCCESS;
 }
 
+LSTATUS removeValue(HKEY hive, LPCWSTR key, LPCWSTR name) {
+    ++pc.writes;
+    check(hive == HKEY_CURRENT_USER && !_wcsicmp(key, layers) && !_wcsicmp(name, pc.file),
+          "Delete outside the current user's Steam setting");
+    if (pc.denyWrite) return ERROR_ACCESS_DENIED;
+    pc.user.clear();
+    return ERROR_SUCCESS;
+}
+
 UINT drive(LPCWSTR root) {
     check(root[0] && root[1] == L':', "Relative or network path probed");
     return DRIVE_FIXED;
@@ -74,6 +83,7 @@ DWORD error() { return ERROR_FILE_NOT_FOUND; }
 // Compile the provider against an in-memory Windows fixture. No host reads or writes.
 #define RegGetValueW fake::read
 #define RegSetKeyValueW fake::write
+#define RegDeleteKeyValueW fake::removeValue
 #define GetDriveTypeW fake::drive
 #define GetFileAttributesW fake::attributes
 #define GetLastError fake::error
@@ -81,6 +91,7 @@ DWORD error() { return ERROR_FILE_NOT_FOUND; }
 #undef GetLastError
 #undef GetFileAttributesW
 #undef GetDriveTypeW
+#undef RegDeleteKeyValueW
 #undef RegSetKeyValueW
 #undef RegGetValueW
 
@@ -124,15 +135,24 @@ int main() {
               "Could not set the current user's preference");
         check(steamAdminCheck().value == "On" && enableSteamAdmin(expected) == 10 && pc.writes == 1,
               "Already enabled preference overwritten");
+        check(disableSteamAdmin(R"(E:\Steam\steam.exe)") == 10 && pc.writes == 1,
+              "Changed installation accepted on disable");
+        check(disableSteamAdmin(expected) == 0 && pc.user.empty() && pc.writes == 2,
+              "Could not remove sole RUNASADMIN preference");
+        check(steamAdminCheck().value == "Off" && disableSteamAdmin(expected) == 10 && pc.writes == 2,
+              "Already disabled preference modified");
 
         pc = {};
         pc.machine = L"~ WIN8RTM\trUnAsAdMiN HIGHDPIAWARE";
-        check(steamAdminCheck().value == "On" && enableSteamAdmin(expected) == 10 && !pc.writes,
+        check(steamAdminCheck().value == "On" && enableSteamAdmin(expected) == 10 &&
+              disableSteamAdmin(expected) == 10 && !pc.writes,
               "All-users preference ignored");
         pc.machine.clear();
         pc.user = L"~ HIGHDPIAWARE NOTRUNASADMIN RUNASADMINEX";
         check(steamAdminCheck().value == "Off" && enableSteamAdmin(expected) == 0 &&
               pc.user == L"~ HIGHDPIAWARE NOTRUNASADMIN RUNASADMINEX RUNASADMIN", "Other flags changed");
+        check(disableSteamAdmin(expected) == 0 &&
+              pc.user == L"~ HIGHDPIAWARE NOTRUNASADMIN RUNASADMINEX", "Disable clobbered other flags");
 
         pc = {};
         for (const auto flag : {L"~ RunAsInvoker", L"~ RUNASHIGHEST"}) {

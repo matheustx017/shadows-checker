@@ -127,7 +127,7 @@ void testLocalProviders() {
     }
     require(!scan.timestamp().empty(), "No scan timestamp");
     const Results& rows = scan.results();
-    require(rows.size() >= 41, "Incomplete provider coverage");
+    require(rows.size() >= 44, "Incomplete provider coverage");
     require(std::ranges::is_sorted(rows, {}, &Check::group), "Unsorted groups");
     for (const auto& row : rows) {
         require(!row.title.empty() && !row.value.empty() && !row.detail.empty() && !row.source.empty(),
@@ -147,6 +147,9 @@ void testLocalProviders() {
     require(has(Group::Device, "TPM") && has(Group::Device, "Secure Boot"), "Missing device checks");
     require(has(Group::Core, "Memory integrity"), "Missing core isolation check");
     require(has(Group::Core, "Kernel-mode anti-cheat"), "Missing anti-cheat inventory");
+    require(has(Group::Core, "Riot Vanguard startup") &&
+            has(Group::Core, "FACEIT Anti-Cheat startup") &&
+            has(Group::Core, "EA Javelin Anticheat startup"), "Missing anti-cheat startup checks");
     require(has(Group::Antivirus, "Real-time protection"), "Missing antivirus check");
     require(has(Group::Firewall, "Domain") && has(Group::Firewall, "Private") && has(Group::Firewall, "Public"),
             "Missing firewall profile");

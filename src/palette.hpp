@@ -35,6 +35,8 @@ struct Palette {
     ImU32 scrollbar  = tone(0x454559, 0xA1A3B9);
     ImU32 primary    = tone(0x7249E6, 0x7041E0);
     ImU32 primaryEnd = tone(0x6344E2, 0x5533C9);
+    ImU32 danger     = tone(0xC94A38, 0xC23D2B);
+    ImU32 dangerEnd  = tone(0xA83728, 0xA22F1F);
     static constexpr ImU32 onPrimary = IM_COL32_WHITE;
 
     // Active, Review, Info, Unavailable. Used on both neutral and tinted surfaces.

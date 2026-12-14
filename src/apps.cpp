@@ -243,4 +243,16 @@ Results appChecks() {
     return checks;
 }
 
+unsigned long setStoreSmartScreen(bool enable) {
+    constexpr auto path = LR"(SOFTWARE\Microsoft\Windows\CurrentVersion\AppHost)";
+    constexpr auto name = L"EnableWebContentEvaluation";
+    const auto current = readDword(HKEY_CURRENT_USER, path, name, "AppHost user preference");
+    const DWORD target = enable ? 1u : 0u;
+    if (!current.binary() || current.value == target) return 10;
+    const auto err = RegSetKeyValueW(HKEY_CURRENT_USER, path, name, REG_DWORD, &target, sizeof(target));
+    if (err != ERROR_SUCCESS) return 12;
+    const auto after = readDword(HKEY_CURRENT_USER, path, name, "AppHost user preference");
+    return after.binary() && after.value == target ? 0 : 11;
+}
+
 } // namespace shadows

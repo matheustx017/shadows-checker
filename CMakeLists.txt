@@ -19,6 +19,7 @@ target_link_libraries(imgui PUBLIC d3d11 dxgi d3dcompiler dwmapi)
 add_library(checker STATIC src/checks.hpp src/scan.cpp src/scan.hpp src/model.hpp
   src/actions.cpp src/actions.hpp src/pages.hpp src/enable.cpp
   src/steam.cpp src/steam.hpp
+  src/anti_cheat_startup.cpp src/anti_cheat_startup.hpp
   src/runtimes.cpp src/runtimes.hpp
   src/device.cpp src/anti_cheat.hpp src/apps.cpp src/protection.cpp src/wmi.cpp src/wmi.hpp src/system_library.hpp)
 target_include_directories(checker PUBLIC src)
@@ -56,6 +57,9 @@ if(BUILD_TESTING)
   add_executable(steam_tests tests/steam_tests.cpp)
   target_link_libraries(steam_tests PRIVATE checker)
   add_test(NAME steam_tests COMMAND steam_tests)
+  add_executable(anti_cheat_startup_tests tests/anti_cheat_startup_tests.cpp)
+  target_link_libraries(anti_cheat_startup_tests PRIVATE checker)
+  add_test(NAME anti_cheat_startup_tests COMMAND anti_cheat_startup_tests)
   add_executable(test_preview EXCLUDE_FROM_ALL tests/preview.cpp)
   target_link_libraries(test_preview PRIVATE dashboard)
   add_executable(motion_preview EXCLUDE_FROM_ALL tests/motion_preview.cpp)

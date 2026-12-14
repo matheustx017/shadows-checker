@@ -5,7 +5,7 @@
 [![Windows build and tests](https://github.com/matheustx017/shadows-checker/actions/workflows/windows.yml/badge.svg)](https://github.com/matheustx017/shadows-checker/actions/workflows/windows.yml)
 [![License MIT](https://img.shields.io/badge/license-MIT-8664ed)](LICENSE)
 
-Check 40 security readings and Steam’s administrator setting on **Windows 10 and 11 on x64**. Shadows Checker can also turn on supported protections and start Microsoft Defender maintenance. Opening the app or refreshing the dashboard only reads local information.
+Check 40 security readings and Steam’s administrator setting on **Windows 10 and 11 on x64**. Shadows Checker can also toggle supported protections on or off and start Microsoft Defender maintenance. Opening the app or refreshing the dashboard only reads local information.
 
 ![The Shadows Checker overview with a TPM result expanded, a status summary and six categories](docs/dashboard.png)
 
@@ -34,16 +34,18 @@ The counts summarize the readings. They do not measure how secure a PC is. A sav
 
 ## Manage protections
 
-Select **Review** to find settings that need attention. A **Turn on** button appears beside eligible settings that Windows explicitly reports as off. Expand a protection row to open the corresponding Windows page. Checks refresh when you return.
+Each supported protection row shows an **ON/OFF toggle switch** beside its status badge. You can also select **Turn off all** in the list header to disable all active protections in the current category — or across all Windows protection categories from **Overview** — in a single administrator approval step. Expand a protection row to open the corresponding Windows page. Checks refresh when you return.
 
 | Where | Available actions |
 | --- | --- |
-| Antivirus | Turn on real-time protection, cloud-delivered protection or controlled folder access. Start a **Quick scan** or **Update** security intelligence. |
-| Firewall | Turn on the domain, private or public profile individually. |
-| App & browser | Turn on Defender blocking for potentially unwanted apps. |
-| Exploit protection | Turn on CFG, DEP, bottom-up ASLR, high-entropy ASLR, SEHOP or heap integrity checks. Changes apply system-wide and can affect compatibility. You may need to restart apps. |
+| Overview | **Turn off all** disables Microsoft Defender, Windows Firewall, Core Isolation, SmartScreen/PUA and Exploit Protection in one step. |
+| Core isolation | Toggle virtualization-based security (VBS), memory integrity (HVCI), kernel-mode stack protection, LSA protection or the Microsoft vulnerable driver blocklist on or off, or use **Turn off all** (changes take effect after restarting Windows). Disable startup for detected kernel-mode anti-cheat services. |
+| Antivirus | Toggle real-time protection, cloud-delivered protection, controlled folder access, automatic sample submission or Dev Drive protection on or off, or use **Turn off all**. Start a **Quick scan** or **Update** security intelligence. When Tamper protection is on, the confirmation dialog includes a direct shortcut to **Windows Security** so you can turn it off first. |
+| Firewall | Toggle the domain, private or public profile on or off individually, or use **Turn off all**. |
+| App & browser | Toggle Defender potentially unwanted app blocking, File Explorer SmartScreen (**Check apps and files**), phishing protection (when not overridden by Group Policy), Store app SmartScreen and Steam’s per-account administrator setting on or off, or use **Turn off all**. Smart App Control offers an individual one-way **Turn off** action with a permanence warning. |
+| Exploit protection | Toggle CFG, DEP, mandatory ASLR, bottom-up ASLR, high-entropy ASLR, SEHOP or heap integrity checks on or off, or use **Turn off all**. Changes apply system-wide and can affect compatibility. You may need to restart apps. |
 
-Review the effect in the dialog. Press **Esc** to cancel or confirm that one action. Windows may request administrator approval for Windows PowerShell. The checker verifies the result and refreshes the dashboard. A missing module, a changed setting or a device policy can prevent a change. The app leaves audit modes and organization policies in place and has no controls to turn protections off.
+Review the effect in the confirmation dialog before any change runs. Press **Esc** or **Enter** to cancel, or explicitly confirm **Turn on** / **Turn off**. Windows may request administrator approval for Windows PowerShell. The checker verifies the result and refreshes the dashboard. A missing module, a changed setting, Tamper Protection or a device policy can prevent a change. The app leaves audit modes and organization policies in place.
 
 **TPM and Secure Boot** have separate links to device information and **Recovery settings**. The checker never edits firmware, clears your TPM or restarts your PC. Keep your BitLocker recovery key available before making firmware changes. See Microsoft's [TPM instructions](https://support.microsoft.com/en-us/windows/security/devicesecurity/enable-tpm-2-0-on-your-pc) and [Secure Boot guidance by manufacturer](https://support.microsoft.com/en-us/windows/security/secure-boot-enablement-guide).
 
@@ -51,16 +53,16 @@ Review the effect in the dialog. Press **Esc** to cancel or confirm that one act
 
 Open **App & browser → Run Steam as administrator** or search for **Steam**. The **Info** row shows the saved [Windows compatibility setting](https://learn.microsoft.com/en-us/windows/compatibility/pca-scenarios-for-windows-8) for `steam.exe`. **On** can apply to your account or all users. The check ignores shortcut options and the privileges of a running Steam session.
 
-When the setting is **Off**, select **Turn on**, check the file path and confirm. The checker preserves other compatibility settings, saves the change for your account only and checks it again. Fully exit Steam and reopen it to apply the change. Windows may ask for administrator approval when Steam starts. Games launched through Steam may also receive administrator privileges.
+Use the toggle beside the row to turn the per-account setting on or off, check the file path and confirm. The checker preserves other compatibility settings, saves the change for your account only and checks it again. Fully exit Steam and reopen it to apply the change. Windows may ask for administrator approval when Steam starts. Games launched through Steam may also receive administrator privileges.
 
-**Not detected** means the checker couldn’t find a local Steam installation. **Unknown** means it couldn’t verify the setting or found conflicting options. Neither offers a change. To undo a change, open `steam.exe` **Properties → Compatibility** and clear **Run this program as an administrator**.
+**Not detected** means the checker couldn’t find a local Steam installation. **Unknown** means it couldn’t verify the setting or found conflicting options. Neither offers a change. Settings configured for all users in machine-wide compatibility flags remain read-only.
 
 ## Coverage
 
 | Category | Checks | Examples |
 | --- | ---: | --- |
 | Device security | 6 | TPM version and readiness, Secure Boot, firmware, BitLocker, hardware capabilities |
-| Core isolation | 6 | Virtualization-based security, memory integrity, kernel stack protection, LSA, driver blocklist, kernel-mode anti-cheat |
+| Core isolation | 9 | Virtualization-based security, memory integrity, kernel stack protection, LSA, driver blocklist, kernel-mode anti-cheat, anti-cheat startup controls |
 | Antivirus | 10 | Provider health, real-time protection, current threat indicator, last quick scan, cloud and tamper settings |
 | Firewall | 4 | Provider health and the domain, private and public profiles, including active markers |
 | App & browser | 8 | Smart App Control, SmartScreen, phishing warnings, unwanted apps or downloads and Steam’s administrator setting |
@@ -71,6 +73,8 @@ When the setting is **Off**, select **Turn on**, check the file path and confirm
 Under **Core isolation**, expand **Kernel-mode anti-cheat** to see which of these products Windows lists for this PC or the current user. The checker recognizes Riot Vanguard, FACEIT Anti-Cheat, Easy Anti-Cheat, BattlEye and EA Javelin Anticheat. Select **Installed apps** to review the entries in Windows Settings.
 
 The check reads [registered app names](https://learn.microsoft.com/en-us/windows/win32/msi/uninstall-registry-key). **None listed** means no supported name matched. Games can bundle anti-cheat software without a separate listing, and an entry does not confirm that a kernel driver is running. If Windows restricts access, the checker shows **Partial list** with any matches or **Unknown** if it found none.
+
+Under **Core isolation**, dedicated startup rows also check the Windows service configuration for **Riot Vanguard** (`vgk`, `vgc`, and its Windows startup entry), **FACEIT Anti-Cheat** (`FACEIT`, `FACEITService`), and **EA Javelin Anticheat** (`EAAntiCheatService`, `EAAntiCheat`). When a product is set to start with Windows (**On**) or on demand (**Manual**), select **Disable** and confirm to set its services to Disabled (and turn off Riot Vanguard’s startup entry via `StartupApproved`) so it does not start with Windows. Restart your PC if a kernel driver is currently loaded; games requiring that anti-cheat will need its services re-enabled or repaired before playing again.
 
 ## Visual C++ and DirectX
 
